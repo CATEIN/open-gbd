@@ -1,20 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A square watch face with a small LCD band, inside the 72dp adaptive-icon safe zone. -->
+<!--
+  Wireframe of a square digital watch, drawn for this app (not traced from any product art).
+  Kept inside the 66dp adaptive-icon safe zone except for the strap ends, which may be cropped.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- strap -->
-    <path android:fillColor="#5A6470" android:pathData="M44,22h20v10h-20z M44,76h20v10h-20z" />
-    <!-- case -->
-    <path android:fillColor="#E8EDF2"
-        android:pathData="M38,30h32a6,6 0,0 1,6 6v36a6,6 0,0 1,-6 6h-32a6,6 0,0 1,-6 -6v-36a6,6 0,0 1,6 -6z" />
-    <!-- screen -->
-    <path android:fillColor="#1B1F23"
-        android:pathData="M41,37h26a2,2 0,0 1,2 2v30a2,2 0,0 1,-2 2h-26a2,2 0,0 1,-2 -2v-30a2,2 0,0 1,2 -2z" />
-    <!-- digits band -->
-    <path android:fillColor="#7FD1AE" android:pathData="M44,49h20v8h-20z" />
-    <!-- buttons -->
-    <path android:fillColor="#E8EDF2" android:pathData="M29,40h3v6h-3z M29,62h3v6h-3z M76,40h3v6h-3z M76,62h3v6h-3z" />
+
+    <!-- straps with ribs -->
+    <path
+        android:pathData="M41,33 L43,17 L65,17 L67,33 M42.4,28 L65.6,28 M42.9,22.5 L65.1,22.5
+            M41,75 L43,91 L65,91 L67,75 M42.4,80 L65.6,80 M42.9,85.5 L65.1,85.5"
+        android:strokeWidth="1.4"
+        android:strokeColor="#7FD1AE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- case outline, bezel, and the edges joining them -->
+    <path
+        android:pathData="M39,33 L69,33 L75,39 L75,69 L69,75 L39,75 L33,69 L33,39 Z
+            M42,38 L66,38 L70,42 L70,66 L66,70 L42,70 L38,66 L38,42 Z
+            M39,33 L42,38 M69,33 L66,38 M75,39 L70,42 M75,69 L70,66
+            M69,75 L66,70 M39,75 L42,70 M33,69 L38,66 M33,39 L38,42"
+        android:strokeWidth="1.8"
+        android:strokeColor="#7FD1AE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- side buttons -->
+    <path
+        android:pathData="M33,41 L30,41 L30,46 L33,46 M33,62 L30,62 L30,67 L33,67
+            M75,41 L78,41 L78,46 L75,46 M75,62 L78,62 L78,67 L75,67"
+        android:strokeWidth="1.6"
+        android:strokeColor="#7FD1AE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- screen, info bar, and two segment digits -->
+    <path
+        android:pathData="M44.5,43 L63.5,43 A2,2 0,0 1,65.5 45 L65.5,62 A2,2 0,0 1,63.5 64 L44.5,64
+            A2,2 0,0 1,42.5 62 L42.5,45 A2,2 0,0 1,44.5 43 Z
+            M42.5,47 L65.5,47"
+        android:strokeWidth="1.3"
+        android:strokeColor="#E8EDF2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M46,50 L51,50 L51,60 L46,60 Z M46,55 L51,55
+            M57,50 L62,50 L62,60 L57,60 Z M57,55 L62,55"
+        android:strokeWidth="1.3"
+        android:strokeColor="#7FD1AE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#7FD1AE"
+        android:pathData="M54,53m-0.8,0a0.8,0.8 0,1 1,1.6 0a0.8,0.8 0,1 1,-1.6 0
+            M54,57m-0.8,0a0.8,0.8 0,1 1,1.6 0a0.8,0.8 0,1 1,-1.6 0" />
 </vector>
