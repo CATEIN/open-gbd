@@ -1,92 +1,132 @@
-"""Builds the Open GBD launcher icon: a hexagonal LCD with OPEN / GBD in slanted 7-segment digits.
+"""Builds the Open GBD launcher icon: the GBD-200's octagonal screen opening with OPEN / GBD
+in heavy geometric lettering.
 
 Usage: python tools/make_icon.py [preview.html]
 Rewrites app/src/main/res/drawable/ic_launcher_{foreground,monochrome}.xml, and optionally writes
 an HTML preview of the icon at three sizes.
+
+The octagon follows the GBD-200's screen opening: slightly taller than wide (about 200 x 230 on a
+product photo), with even 45-degree corner cuts about a fifth of the width. The letters are drawn
+here (stroke centre lines in a W x H box), in a bold, squared, rounded-corner style.
 """
+import os
 import sys
 
-LIT = "#7FD1AE"     # mint, the app's accent
-GHOST = "#2E3B37"   # unlit segments
+ACCENT = "#7FD1AE"   # the app's mint
 SCREEN = "#20272B"
-OUTLINE = "#7FD1AE"
 
-SEGS = {  # which of a..g are lit
-    "O": "abcdef", "P": "abefg", "E": "adefg", "N": "abcef",
-    "G": "acdef", "B": "cdefg", "D": "bcdeg",
-}
-W, H, GAP, SLANT, INSET = 7.0, 11.0, 3.2, 0.13, 1.0
+# Octagon: centred on (54, 54), inside the 66dp adaptive-icon safe zone.
+OCT_W, OCT_H, OCT_CUT = 48.0, 55.0, 11.5
+OUTLINE_W = 2.6
 
-def seg_lines(x, y):
-    h2 = H / 2
-    pts = {
-        "a": ((x, y), (x + W, y)), "b": ((x + W, y), (x + W, y + h2)),
-        "c": ((x + W, y + h2), (x + W, y + H)), "d": ((x, y + H), (x + W, y + H)),
-        "e": ((x, y + h2), (x, y + H)), "f": ((x, y), (x, y + h2)),
-        "g": ((x, y + h2), (x + W, y + h2)),
-    }
-    out = {}
-    for k, ((x1, y1), (x2, y2)) in pts.items():
-        # shorten each segment so neighbours don't touch, then slant like an LCD
-        dx, dy = x2 - x1, y2 - y1
-        n = (dx * dx + dy * dy) ** 0.5
-        ux, uy = dx / n, dy / n
-        x1, y1, x2, y2 = x1 + ux * INSET, y1 + uy * INSET, x2 - ux * INSET, y2 - uy * INSET
-        sl = lambda xx, yy: (xx + (y + H - yy) * SLANT, yy)
-        (x1, y1), (x2, y2) = sl(x1, y1), sl(x2, y2)
-        out[k] = f"M{x1:.2f},{y1:.2f} L{x2:.2f},{y2:.2f}"
-    return out
+# Letters
+W, H = 8.0, 11.5          # glyph box (stroke centre lines)
+STROKE = 2.9
+GAP = 2.5
+ROW_Y = (40.5, 56.5)      # top of each row
+R = 2.9                   # corner radius
+
+
+def octagon():
+    l, r = 54 - OCT_W / 2, 54 + OCT_W / 2
+    t, b = 54 - OCT_H / 2, 54 + OCT_H / 2
+    c = OCT_CUT
+    pts = [(l + c, t), (r - c, t), (r, t + c), (r, b - c), (r - c, b), (l + c, b), (l, b - c), (l, t + c)]
+    return "M" + " L".join(f"{x:g},{y:g}" for x, y in pts) + " Z"
+
+
+def glyph(ch, x, y):
+    """Path for one letter with its box's top-left at (x, y)."""
+    w, h, r = W, H, R
+    m = h / 2
+
+    def p(*parts):
+        out = []
+        for part in parts:
+            if isinstance(part, str):
+                out.append(part)
+            else:
+                out.append(f"{part[0] + x:.2f},{part[1] + y:.2f}")
+        return " ".join(out)
+
+    def arc(sweep, to):
+        return f"A{r:g},{r:g} 0 0,{sweep} {to[0] + x:.2f},{to[1] + y:.2f}"
+
+    if ch == "O":
+        return p("M", (r, 0), "L", (w - r, 0)) + " " + arc(1, (w, r)) + " " + p("L", (w, h - r)) + " " + \
+            arc(1, (w - r, h)) + " " + p("L", (r, h)) + " " + arc(1, (0, h - r)) + " " + p("L", (0, r)) + " " + \
+            arc(1, (r, 0)) + " Z"
+    if ch == "P":
+        bowl = h * 0.56
+        return p("M", (0, h), "L", (0, 0), "L", (w - r, 0)) + " " + arc(1, (w, r)) + " " + \
+            p("L", (w, bowl - r)) + " " + arc(1, (w - r, bowl)) + " " + p("L", (0, bowl))
+    if ch == "E":
+        return p("M", (w, 0), "L", (0, 0), "L", (0, h), "L", (w, h), "M", (0, m), "L", (w * 0.82, m))
+    if ch == "N":
+        return p("M", (0, h), "L", (0, 0), "L", (w, h), "L", (w, 0))
+    if ch == "G":
+        return p("M", (w, r)) + " " + arc(0, (w - r, 0)) + " " + p("L", (r, 0)) + " " + arc(0, (0, r)) + " " + \
+            p("L", (0, h - r)) + " " + arc(0, (r, h)) + " " + p("L", (w - r, h)) + " " + arc(0, (w, h - r)) + " " + \
+            p("L", (w, m), "L", (w * 0.5, m))
+    if ch == "B":
+        tw = w * 0.9
+        return p("M", (0, m), "L", (tw - r, m)) + " " + arc(0, (tw, m - r)) + " " + p("L", (tw, r)) + " " + \
+            arc(0, (tw - r, 0)) + " " + p("L", (0, 0), "L", (0, h), "L", (w - r, h)) + " " + \
+            arc(0, (w, h - r)) + " " + p("L", (w, m + r)) + " " + arc(0, (w - r, m))
+    if ch == "D":
+        rr = r * 1.4
+        return p("M", (0, 0), "L", (w - rr, 0)) + f" A{rr:g},{rr:g} 0 0,1 {w + x:.2f},{rr + y:.2f} " + \
+            p("L", (w, h - rr)) + f" A{rr:g},{rr:g} 0 0,1 {w - rr + x:.2f},{h + y:.2f} " + p("L", (0, h)) + " Z"
+    raise ValueError(ch)
+
 
 def row(text, y):
     width = len(text) * W + (len(text) - 1) * GAP
-    x = 54 - width / 2 - H * SLANT / 2
-    lit, ghost = [], []
+    x = 54 - width / 2
+    paths = []
     for ch in text:
-        segs = seg_lines(x, y)
-        for k, d in segs.items():
-            (lit if k in SEGS[ch] else ghost).append(d)
+        paths.append(glyph(ch, x, y))
         x += W + GAP
-    return lit, ghost
+    return " ".join(paths)
 
-HEX = "M24,54 L35,34 L73,34 L84,54 L73,74 L35,74 Z"
-lit1, ghost1 = row("OPEN", 39.5)
-lit2, ghost2 = row("GBD", 57.5)
-lit, ghost = " ".join(lit1 + lit2), " ".join(ghost1 + ghost2)
 
-def path(d, stroke, width, fill=None):
-    f = f'\n        android:fillColor="{fill}"' if fill else ""
-    s = f'\n        android:strokeColor="{stroke}"\n        android:strokeWidth="{width}"' if stroke else ""
-    return (f'    <path{f}{s}\n        android:strokeLineCap="round"\n        android:strokeLineJoin="round"\n'
-            f'        android:pathData="{d}" />\n')
+OCT = octagon()
+TEXT = row("OPEN", ROW_Y[0]) + " " + row("GBD", ROW_Y[1])
 
-def vector(with_ghost, comment):
-    body = path(HEX, OUTLINE, 2.2, SCREEN)
-    if with_ghost:
-        body += path(ghost, GHOST, 1.9)
-    body += path(lit, LIT, 1.9)
+
+def vector(comment):
+    def path(d, stroke, width, fill=None, cap="butt", join="miter"):
+        f = f'\n        android:fillColor="{fill}"' if fill else ""
+        return (f'    <path{f}\n        android:strokeColor="{stroke}"\n        android:strokeWidth="{width}"\n'
+                f'        android:strokeLineCap="{cap}"\n        android:strokeLineJoin="{join}"\n'
+                f'        android:pathData="{d}" />\n')
+
     return ('<?xml version="1.0" encoding="utf-8"?>\n'
             f'<!-- {comment} Generated by tools/make_icon.py; edit that instead. -->\n'
             '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
             '    android:width="108dp"\n    android:height="108dp"\n'
             '    android:viewportWidth="108"\n    android:viewportHeight="108">\n'
-            + body + '</vector>\n')
+            + path(OCT, ACCENT, OUTLINE_W, SCREEN, join="round")
+            # Bevel joins: the sharp angles in N would otherwise grow long miter spikes.
+            + path(TEXT, ACCENT, STROKE, join="bevel")
+            + '</vector>\n')
 
-import os
+
 res = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "res")
-open(f"{res}/drawable/ic_launcher_foreground.xml", "w").write(
-    vector(True, "Hexagonal LCD reading OPEN / GBD in slanted 7-segment digits, with unlit segments."))
-# Themed (monochrome) icons tint every shape one colour, so leave out the unlit segments there.
-open(f"{res}/drawable/ic_launcher_monochrome.xml", "w").write(
-    vector(False, "Monochrome version for themed icons: no unlit segments."))
+open(os.path.join(res, "drawable", "ic_launcher_foreground.xml"), "w").write(
+    vector("GBD-200 octagonal screen reading OPEN / GBD."))
+# Themed icons tint every shape one colour; the screen fill would then hide the letters, so drop it.
+mono = vector("Monochrome version for themed icons: outline and letters only.").replace(
+    f'\n        android:fillColor="{SCREEN}"', "")
+open(os.path.join(res, "drawable", "ic_launcher_monochrome.xml"), "w").write(mono)
 
-def svg(clip):
-    import re
-    def svgpath(d, stroke, width, fill="none"):
-        return f'<path d="{d}" fill="{fill}" stroke="{stroke}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"/>'
-    inner = svgpath(HEX, OUTLINE, 2.2, SCREEN) + svgpath(ghost, GHOST, 1.9) + svgpath(lit, LIT, 1.9)
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="{clip}" height="{clip}">'
-            f'<circle cx="54" cy="54" r="54" fill="#1B1F23"/>{inner}</svg>')
 if len(sys.argv) > 1:
-  open(sys.argv[1], "w").write(
-    '<html><body style="margin:0;background:#888;display:flex;align-items:center;gap:24px;padding:24px">'
-    + svg(216) + svg(96) + svg(48) + '</body></html>')
+    def svg(size):
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="{size}" height="{size}">'
+                f'<circle cx="54" cy="54" r="54" fill="#1B1F23"/>'
+                f'<path d="{OCT}" fill="{SCREEN}" stroke="{ACCENT}" stroke-width="{OUTLINE_W}" stroke-linejoin="round"/>'
+                f'<path d="{TEXT}" fill="none" stroke="{ACCENT}" stroke-width="{STROKE}" stroke-linecap="butt" stroke-linejoin="bevel"/>'
+                '</svg>')
+    open(sys.argv[1], "w").write(
+        '<html><body style="margin:0;background:#888;display:flex;align-items:center;gap:24px;padding:24px">'
+        + svg(216) + svg(96) + svg(48) + '</body></html>')
