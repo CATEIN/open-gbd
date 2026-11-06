@@ -5,8 +5,10 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import app.opengbd.OpenGbdApp
 import app.opengbd.data.AlarmSchedule
+import app.opengbd.data.AlertMode
 import app.opengbd.data.SettingsStore
 import app.opengbd.watch.Gbd200Protocol.Alarm
 import kotlinx.coroutines.CoroutineScope
@@ -19,7 +21,8 @@ import java.time.ZoneId
 
 /**
  * Applies [AlarmDays] to the watch: whenever it connects, whenever an alarm is edited, and after each
- * ring. All alarm writes go through here, so an edit can't interleave with a scheduled change.
+ * ring. That covers each alarm's days and its alert. All alarm writes go through here, so an edit can't
+ * interleave with a scheduled change.
  */
 class AlarmScheduler(
     private val context: Context,
@@ -31,15 +34,17 @@ class AlarmScheduler(
 
     fun start() {
         scope.launch { watch.ready.collect { reconcile(refresh = false) } }
+        scope.launch { lock.withLock { prepareAlert() } }
     }
 
     /** Brings the watch in line with the schedules and sets the next wake-up. */
     suspend fun reconcile(refresh: Boolean = true) = lock.withLock {
         val schedules = settings.awaitLoaded().alarmSchedules
-        if (schedules.isNotEmpty() && watch.isConnected) {
+        if (watch.isConnected) {
             if (refresh) watch.refreshAlarms()
-            watch.state.value.alarms?.let { apply(it, it, schedules) }
+            if (schedules.isNotEmpty()) watch.state.value.alarms?.let { apply(it, it, schedules) }
         }
+        prepareAlert()
         arm()
     }
 
@@ -55,7 +60,19 @@ class AlarmScheduler(
         // With a schedule, the plan decides whether this day's mode is the chosen one or off.
         working[index] = if (everyDay) alarm else alarm.copy(mode = onWatch)
         apply(current, working, updated)
+        prepareAlert()
         arm()
+    }
+
+    suspend fun setAlert(index: Int, alert: AlertMode) {
+        settings.update { it.copy(alarmAlerts = it.alarmAlerts + (index to alert)) }
+        reconcile(refresh = false)
+    }
+
+    private suspend fun prepareAlert() {
+        val app = settings.awaitLoaded()
+        val slot = watch.state.value.alarms?.let { AlarmDays.alarmToPrepareFor(it, app.alarmSchedules, LocalDateTime.now()) }
+        watch.setRestingAlert(slot?.let(app::alertForAlarm) ?: app.alarmAlert)
     }
 
     private suspend fun apply(current: List<Alarm>, working: List<Alarm>, schedules: Map<Int, AlarmSchedule>) {
@@ -77,8 +94,8 @@ class AlarmScheduler(
     }
 
     /**
-     * Inexact on purpose: each change has hours of margin before the next ring, so a delay from Doze
-     * doesn't matter and the exact-alarm permission isn't needed.
+     * Exact, because Android can delay an inexact wake-up by about 75% of the time until it, which is
+     * hours for one set a day ahead. Alarms can be close together, so that could miss the next ring.
      */
     private suspend fun arm() {
         val manager = context.getSystemService(AlarmManager::class.java)
@@ -88,15 +105,24 @@ class AlarmScheduler(
         )
         val alarms = watch.state.value.alarms
         val now = LocalDateTime.now()
-        val next = settings.awaitLoaded().alarmSchedules.keys
+        val app = settings.awaitLoaded()
+        val dayCheck = app.alarmSchedules.keys
             .mapNotNull { alarms?.getOrNull(it) }
             .minOfOrNull { AlarmDays.nextCheck(it, now) }
+        // Alarms that all alert the same way never need the setting changed.
+        val alertCheck = alarms
+            ?.takeIf { list -> AlarmDays.ringingSlots(list, app.alarmSchedules).map(app::alertForAlarm).distinct().size > 1 }
+            ?.let { AlarmDays.nextAlertCheck(it, app.alarmSchedules, now) }
+        val next = listOfNotNull(dayCheck, alertCheck).minOrNull()
         if (next == null) {
             manager.cancel(intent)
         } else {
-            manager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP, next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), intent,
-            )
+            val at = next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()) {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+            } else {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+            }
         }
     }
 

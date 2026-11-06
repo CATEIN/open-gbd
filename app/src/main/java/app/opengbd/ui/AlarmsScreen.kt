@@ -1,18 +1,13 @@
 package app.opengbd.ui
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -28,11 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.opengbd.data.AlertMode
@@ -40,10 +31,8 @@ import app.opengbd.watch.AlarmDays
 import app.opengbd.watch.Gbd200Protocol.Alarm
 import app.opengbd.watch.Gbd200Protocol.AlarmMode
 import app.opengbd.watch.Phase
-import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.format.TextStyle
-import java.time.temporal.WeekFields
 import java.util.Locale
 
 /** The watch's four alarms. Each change is written to the watch straight away. */
@@ -63,20 +52,6 @@ fun AlarmsScreen(vm: MainViewModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SectionCard("Alarm alert") {
-            RadioGroup(
-                listOf(AlertMode.Vibrate, AlertMode.Beep, AlertMode.BeepAndVibrate),
-                app.alarmAlert,
-                { it.label },
-            ) { vm.setAlarmAlert(it) }
-            Text(
-                "Applies to all alarms. Keep the watch's BEEP and VIBRATION notification settings on USER.",
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
         when {
             alarms == null && !connected -> Text("Connect the watch to see its alarms.")
             alarms == null -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -91,11 +66,13 @@ fun AlarmsScreen(vm: MainViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (app.alarmSchedules.isNotEmpty()) {
+                val ringing = AlarmDays.ringingSlots(alarms, app.alarmSchedules)
+                val mixedAlerts = ringing.map(app::alertForAlarm).distinct().size > 1
+                if (app.alarmSchedules.isNotEmpty() || mixedAlerts) {
                     Text(
-                        "Your watch can't choose days itself, so Open GBD turns those alarms on and off " +
-                            "for you. If the watch doesn't connect between two rings, an alarm can ring " +
-                            "or stay silent on the wrong day.",
+                        "Your watch can't set days or a separate alert for each alarm itself, so Open GBD " +
+                            "changes them between rings. If the watch doesn't connect between two rings, " +
+                            "an alarm can go off on the wrong day or with the wrong alert.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -109,11 +86,13 @@ fun AlarmsScreen(vm: MainViewModel) {
                         number = i + 1,
                         alarm = alarm,
                         days = days,
+                        alert = app.alertForAlarm(i),
                         is24h = is24h,
                         enabled = connected,
                         onEditTime = { editing = i },
                         onMode = { vm.setAlarm(i, alarm.copy(mode = it), days) },
                         onDays = { vm.setAlarm(i, alarm, it) },
+                        onAlert = { vm.setAlarmAlert(i, it) },
                     )
                 }
             }
@@ -142,11 +121,13 @@ private fun AlarmCard(
     number: Int,
     alarm: Alarm,
     days: Set<Int>,
+    alert: AlertMode,
     is24h: Boolean,
     enabled: Boolean,
     onEditTime: () -> Unit,
     onMode: (AlarmMode) -> Unit,
     onDays: (Set<Int>) -> Unit,
+    onAlert: (AlertMode) -> Unit,
 ) {
     SectionCard("Alarm $number") {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -160,12 +141,15 @@ private fun AlarmCard(
                     .fillMaxWidth()
                     .clickable(enabled = enabled, onClick = onEditTime),
             )
-            DayPicker(days, enabled, onDays)
-            Text(
-                daysSummary(alarm, days),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (alarm.mode != AlarmMode.Off) {
+                DayPicker(days, enabled, onDays = onDays)
+                Text(
+                    daysSummary(alarm, days),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                AlertSegments(listOf(AlertMode.Vibrate, AlertMode.Beep, AlertMode.BeepAndVibrate), alert, enabled, onAlert)
+            }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                 AlarmMode.entries.forEachIndexed { i, mode ->
                     SegmentedButton(
@@ -181,52 +165,12 @@ private fun AlarmCard(
     }
 }
 
-/** Seven round day toggles, in the order of the phone's week. At least one always stays on. */
-@Composable
-private fun DayPicker(days: Set<Int>, enabled: Boolean, onDays: (Set<Int>) -> Unit) {
-    val locale = Locale.getDefault()
-    val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        weekOrder(locale).forEach { day ->
-            val on = day.value in days
-            val fullName = day.getDisplayName(TextStyle.FULL, locale)
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(if (on) colors.primary else colors.surfaceContainerHighest)
-                    .toggleable(
-                        value = on,
-                        enabled = enabled && !(on && days.size == 1),
-                        role = Role.Checkbox,
-                        onValueChange = { onDays(if (it) days + day.value else days - day.value) },
-                    )
-                    .semantics { contentDescription = fullName },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    day.getDisplayName(TextStyle.NARROW, locale),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (on) colors.onPrimary else colors.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-private fun weekOrder(locale: Locale): List<DayOfWeek> {
-    val first = WeekFields.of(locale).firstDayOfWeek
-    return List(7) { first.plus(it.toLong()) }
-}
-
 private fun daysSummary(alarm: Alarm, days: Set<Int>): String {
     if (days == AlarmDays.EVERY_DAY) return "Every day"
-    val locale = Locale.getDefault()
-    val short = { d: DayOfWeek -> d.getDisplayName(TextStyle.SHORT, locale) }
-    val list = weekOrder(locale).filter { it.value in days }.joinToString(", ", transform = short)
+    val list = formatDays(days)
     if (alarm.mode == AlarmMode.Off) return list
     val next = AlarmDays.nextRing(alarm, days, LocalDateTime.now()) ?: return list
-    return "$list · next ${short(next.dayOfWeek)}"
+    return "$list · next ${next.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())}"
 }
 
 private fun formatAlarmTime(hour: Int, minute: Int, is24h: Boolean): String =

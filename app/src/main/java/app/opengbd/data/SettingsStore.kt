@@ -1,6 +1,7 @@
 package app.opengbd.data
 
 import android.content.Context
+import app.opengbd.watch.AlarmDays
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
@@ -13,28 +14,22 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import timber.log.Timber
 import java.io.InputStream
 import java.io.OutputStream
-
-private val json = Json {
-    ignoreUnknownKeys = true
-    encodeDefaults = true
-}
 
 private object AppStateSerializer : Serializer<AppState> {
     override val defaultValue = AppState()
 
     override suspend fun readFrom(input: InputStream): AppState =
         try {
-            json.decodeFromString(AppState.serializer(), input.readBytes().decodeToString())
+            AppStateJson.decode(input.readBytes().decodeToString())
         } catch (e: SerializationException) {
             throw CorruptionException("Cannot read settings", e)
         }
 
     override suspend fun writeTo(t: AppState, output: OutputStream) {
-        output.write(json.encodeToString(AppState.serializer(), t).encodeToByteArray())
+        output.write(AppStateJson.encode(t).encodeToByteArray())
     }
 }
 
@@ -75,7 +70,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
     companion object {
         fun newRule(packageName: String, settings: NotificationSettings) = AppRule(
             packageName = packageName,
-            muteState = if (settings.muteNewApps) MuteState.Always else MuteState.Never,
+            mutedDays = if (settings.muteNewApps) AlarmDays.EVERY_DAY else emptySet(),
         )
     }
 }

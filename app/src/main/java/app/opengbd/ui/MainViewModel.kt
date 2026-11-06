@@ -15,6 +15,7 @@ import app.opengbd.data.FindPhoneAction
 import app.opengbd.data.NotificationSettings
 import app.opengbd.data.SavedWatch
 import app.opengbd.data.WatchCategory
+import app.opengbd.notifications.NotificationRules
 import app.opengbd.watch.Gbd200Protocol
 import app.opengbd.watch.WatchService
 import kotlinx.coroutines.Dispatchers
@@ -132,8 +133,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         graph.alarmScheduler.edit(index, alarm, days)
     }
 
-    fun setAlarmAlert(mode: AlertMode) = viewModelScope.launch {
-        graph.settings.update { it.copy(alarmAlert = mode) }
+    fun setAlarmAlert(index: Int, mode: AlertMode) = viewModelScope.launch {
+        graph.alarmScheduler.setAlert(index, mode)
     }
 
     fun refreshAlarms() = viewModelScope.launch { graph.watch.refreshAlarms() }
@@ -167,7 +168,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun sendTestForApp(pkg: String): Boolean {
         val state = appState.value
         val rule = state.apps[pkg]
-        val mode = rule?.alert?.takeIf { it != AlertMode.Default } ?: state.notifications.defaultAlert
+        val mode = rule?.let { NotificationRules.alertFor(it, state.notifications.defaultAlert, LocalDateTime.now()) }
+            ?: state.notifications.defaultAlert
         return sendTest(
             mode = mode,
             sender = labelFor(pkg),

@@ -19,6 +19,46 @@ class AlarmDaysTest {
     private fun at(day: Int, hour: Int, minute: Int = 0) = LocalDateTime.of(2026, 11, day, hour, minute)
 
     @Test
+    fun alertFollowsWhicheverAlarmRingsNext() {
+        val alarms = listOf(Alarm(7, 0, AlarmMode.On), Alarm(19, 0, AlarmMode.On), Alarm(12, 0, AlarmMode.Off))
+        assertEquals(0, AlarmDays.alarmToPrepareFor(alarms, emptyMap(), at(2, 6, 59)))
+        assertEquals("still ringing", 0, AlarmDays.alarmToPrepareFor(alarms, emptyMap(), at(2, 7, 0)))
+        assertEquals(1, AlarmDays.alarmToPrepareFor(alarms, emptyMap(), at(2, 7, 1)))
+        assertEquals(0, AlarmDays.alarmToPrepareFor(alarms, emptyMap(), at(2, 19, 1)))
+    }
+
+    @Test
+    fun alertIgnoresAlarmsThatAreOffOrNotDue() {
+        val alarms = listOf(Alarm(7, 0, AlarmMode.Off), Alarm(19, 0, AlarmMode.Off))
+        assertNull(AlarmDays.alarmToPrepareFor(alarms, emptyMap(), at(2, 12)))
+        // Alarm 0 skips the weekend, so on Friday evening alarm 1's Sunday ring comes first.
+        val schedules = mapOf(
+            0 to AlarmSchedule(weekdays, wanted = AlarmMode.On, applied = AlarmMode.Off),
+            1 to AlarmSchedule(setOf(7), wanted = AlarmMode.On, applied = AlarmMode.Off),
+        )
+        assertEquals(1, AlarmDays.alarmToPrepareFor(alarms, schedules, at(6, 20)))
+        assertEquals(0, AlarmDays.alarmToPrepareFor(alarms, schedules, at(8, 20)))
+    }
+
+    @Test
+    fun snoozeKeepsItsAlertUnlessAnotherAlarmIsDue() {
+        val alarms = listOf(Alarm(7, 0, AlarmMode.Snooze), Alarm(19, 0, AlarmMode.On))
+        assertEquals("may be snoozing", 0, AlarmDays.alarmToPrepareFor(alarms, emptyMap(), at(2, 7, 39)))
+        assertEquals("snooze over", 1, AlarmDays.alarmToPrepareFor(alarms, emptyMap(), at(2, 7, 40)))
+        val close = listOf(Alarm(7, 0, AlarmMode.Snooze), Alarm(7, 20, AlarmMode.On))
+        assertEquals("the next ring matters more", 1, AlarmDays.alarmToPrepareFor(close, emptyMap(), at(2, 7, 5)))
+    }
+
+    @Test
+    fun alertCheckFollowsEachRing() {
+        val alarms = listOf(Alarm(7, 0, AlarmMode.Snooze), Alarm(19, 0, AlarmMode.On))
+        assertEquals(at(2, 7, 1), AlarmDays.nextAlertCheck(alarms, emptyMap(), at(2, 6, 0)))
+        assertEquals(at(2, 7, 40), AlarmDays.nextAlertCheck(alarms, emptyMap(), at(2, 7, 1)))
+        assertEquals(at(2, 19, 1), AlarmDays.nextAlertCheck(alarms, emptyMap(), at(2, 7, 40)))
+        assertNull(AlarmDays.nextAlertCheck(listOf(Alarm(7, 0, AlarmMode.Off)), emptyMap(), at(2, 6, 0)))
+    }
+
+    @Test
     fun onFromTheLastRingBeforeAChosenDay() {
         assertTrue(AlarmDays.isDue(seven, weekdays, at(2, 6, 59)))
         assertFalse("Sunday morning still points at Sunday's ring", AlarmDays.isDue(seven, weekdays, at(8, 7, 39)))

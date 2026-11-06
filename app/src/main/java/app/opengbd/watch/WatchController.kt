@@ -327,7 +327,7 @@ class WatchController(private val context: Context, private val scope: Coroutine
 
     /**
      * The watch's alarms use the same beep/vibration masks as notifications (confirmed on a
-     * GBD-200), so between notifications the masks are kept on the user's alarm choice.
+     * GBD-200), so between notifications the masks are kept on the alert of the alarm due next.
      */
     @Volatile
     private var restingAlert: AlertMode = AlertMode.Vibrate

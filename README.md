@@ -10,8 +10,9 @@ library, but the GBD-200 packets this app relies on may not apply to them.
 ## Features
 
 **Notifications**
-- Per-app rules: mute (never, always, weekdays, weekends), beep, vibrate, both or silent, the icon
-  shown on the watch, and blocked words
+- Per-app rules: muted days, beep, vibrate, both or silent, the icon shown on the watch, and blocked words
+- Per-app alerts by day and time, like beep and vibrate during work hours and only vibrate in the evening
+- Per-app cooldown, so a busy chat alerts once and the rest of its messages arrive silently
 - Quiet hours that either silence notifications or don't send them at all
 - Skip while the phone's screen is on, skip ongoing notifications, drop duplicates, clear from the
   watch when dismissed on the phone, and mute new apps by default
@@ -19,8 +20,8 @@ library, but the GBD-200 packets this app relies on may not apply to them.
 
 **Alarms**
 - All four of the watch's alarms: time, off, on, or on with snooze
-- Ring only on chosen days of the week ([how this works](#alarm-days))
-- Choose whether alarms beep, vibrate or both, separately from notifications
+- Ring only on chosen days of the week, and beep, vibrate or both for each alarm
+  ([how this works](#alarm-days-and-alerts))
 
 **Watch**
 - Key vibration, operation sound, auto light, long backlight, 24-hour time, and power saving
@@ -63,11 +64,11 @@ Turn off battery optimization for the app if your phone is aggressive about stop
   value is in the debug console.
 - **Ordinary button presses can't be detected.** The watch doesn't report them. Phone finder is the only
   button action the app can see.
-- **Alarm alert style is shared.** The watch has one beep/vibrate setting that alarms and notifications
+- **The alert setting is shared.** The watch has one beep/vibrate setting that alarms and notifications
   both use. The app changes it just before a notification and restores it 2 seconds later, so an alarm
   that rings in that moment uses the notification's style.
 
-## Alarm days
+## Alarm days and alerts
 
 The GBD-200 has no day-of-week setting: an alarm that's on rings every day. So the phone does it,
 turning the alarm on or off on the watch ahead of each ring.
@@ -81,6 +82,11 @@ phone is away.
 Each change waits 40 minutes after the ring, so it can't cancel a snooze in progress. An alarm with every
 day selected needs nothing from the phone. Changing an alarm's mode on the watch still works: the app
 treats that as your new choice and keeps applying your chosen days.
+
+Separate alerts work the same way. The watch has one alert setting for all its alarms, so the app sets it
+for whichever alarm rings next, changing it about a minute after each ring. An alarm with snooze keeps it
+for 40 minutes, unless another alarm is due first, in which case its remaining snoozes use that alarm's
+alert. Without a connection between two rings, an alarm can use the previous one's alert.
 
 ## Project layout
 

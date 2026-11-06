@@ -30,6 +30,9 @@ class NotificationForwarder : NotificationListenerService() {
     /** packageName + text -> post time, for duplicate suppression. */
     private val recent = LinkedHashMap<String, Long>()
 
+    /** packageName -> when it last alerted on the watch, for cooldowns. */
+    private val lastAlerts = HashMap<String, Long>()
+
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
@@ -57,6 +60,9 @@ class NotificationForwarder : NotificationListenerService() {
             now = LocalDateTime.now(),
             screenOn = isScreenOn(),
             isDuplicate = isDuplicate,
+            inCooldown = synchronized(lastAlerts) {
+                NotificationRules.inCooldown(lastAlerts[sbn.packageName], now, rule.cooldownSeconds)
+            },
         )
 
         var delivered = true
@@ -77,6 +83,7 @@ class NotificationForwarder : NotificationListenerService() {
                 sentIds[sbn.key] = id
                 if (sentIds.size > 200) sentIds.remove(sentIds.keys.first())
             }
+            if (delivered && decision.alert) synchronized(lastAlerts) { lastAlerts[sbn.packageName] = now }
         }
 
         Timber.d("Notification from ${sbn.packageName}: ${decision.reason} delivered=$delivered")

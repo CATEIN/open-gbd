@@ -94,6 +94,25 @@ class DebugCommandReceiver : BroadcastReceiver() {
                         tap.cancel()
                         log("sync done")
                     }
+                    "testrule" -> {
+                        // Sets up an app rule so `cmd notification post` can exercise the real listener.
+                        val pkg = intent.getStringExtra("pkg") ?: "com.android.shell"
+                        val cooldown = intent.getIntExtra("cooldown", 0)
+                        val clear = intent.getBooleanExtra("clear", false)
+                        graph.settings.update { state ->
+                            state.copy(
+                                apps = if (clear) state.apps - pkg
+                                else state.apps + (pkg to app.opengbd.data.AppRule(pkg, cooldownSeconds = cooldown)),
+                                notifications = state.notifications.copy(skipWhenScreenOn = intent.getBooleanExtra("screen", clear)),
+                            )
+                        }
+                        log("testrule $pkg cooldown=$cooldown clear=$clear")
+                    }
+                    "alarmalert" -> {
+                        val mode = app.opengbd.data.AlertMode.valueOf(intent.getStringExtra("mode") ?: "Vibrate")
+                        graph.alarmScheduler.setAlert(intent.getIntExtra("index", 0), mode)
+                        log("alarm alerts: ${graph.settings.awaitLoaded().alarmAlerts}")
+                    }
                     "timetest" -> graph.scope.launch { timeTest(intent.getLongExtra("offset", 0L)) }
                     "offset" -> {
                         val ms = intent.getIntExtra("ms", 0)

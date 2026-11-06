@@ -1,11 +1,10 @@
 package app.opengbd.notifications
 
 import app.opengbd.data.AlertMode
+import app.opengbd.data.AlertWindow
 import app.opengbd.data.AppRule
-import app.opengbd.data.MuteState
 import app.opengbd.data.NotificationSettings
 import app.opengbd.data.WatchCategory
-import java.time.DayOfWeek
 import java.time.LocalDateTime
 
 /** What the listener extracted from a posted notification. */
@@ -25,6 +24,7 @@ data class IncomingNotification(
 enum class Reason(val label: String) {
     Sent("Sent"),
     SentSilently("Sent silently"),
+    Cooldown("Sent silently (cooldown)"),
     ForwardingOff("Forwarding is off"),
     Ongoing("Ongoing / persistent"),
     GroupSummary("Group summary"),
@@ -45,7 +45,7 @@ data class Decision(
 ) {
     val alert: Boolean get() = mode.alerts
 
-    val send: Boolean get() = reason == Reason.Sent || reason == Reason.SentSilently
+    val send: Boolean get() = reason == Reason.Sent || reason == Reason.SentSilently || reason == Reason.Cooldown
 }
 
 object NotificationRules {
@@ -57,13 +57,14 @@ object NotificationRules {
         now: LocalDateTime,
         screenOn: Boolean,
         isDuplicate: Boolean,
+        inCooldown: Boolean = false,
     ): Decision {
         if (!settings.forwardingEnabled) return Decision(Reason.ForwardingOff)
         if (n.isGroupSummary) return Decision(Reason.GroupSummary)
         if (n.isLocalOnly) return Decision(Reason.LocalOnly)
         if (settings.skipOngoing && n.isOngoing) return Decision(Reason.Ongoing)
         if (n.title.isBlank() && n.text.isBlank()) return Decision(Reason.Empty)
-        if (isMuted(rule.muteState, now.dayOfWeek)) return Decision(Reason.AppMuted)
+        if (now.dayOfWeek.value in rule.mutedDays) return Decision(Reason.AppMuted)
         if (containsBlockedKeyword(n, rule.blockedKeywords)) return Decision(Reason.KeywordBlocked)
 
         val quiet = settings.quietHours.enabled &&
@@ -72,17 +73,32 @@ object NotificationRules {
         if (settings.skipWhenScreenOn && screenOn) return Decision(Reason.ScreenOn)
         if (isDuplicate) return Decision(Reason.Duplicate)
 
-        val chosen = if (rule.alert == AlertMode.Default) settings.defaultAlert else rule.alert
+        val chosen = alertFor(rule, settings.defaultAlert, now)
         val mode = if (quiet || chosen == AlertMode.Default) AlertMode.Silent else chosen
         val category = rule.category ?: categorize(n)
+        if (mode.alerts && inCooldown) return Decision(Reason.Cooldown, AlertMode.Silent, category)
         return Decision(if (mode.alerts) Reason.Sent else Reason.SentSilently, mode, category)
     }
 
-    fun isMuted(state: MuteState, day: DayOfWeek): Boolean = when (state) {
-        MuteState.Never -> false
-        MuteState.Always -> true
-        MuteState.Weekdays -> day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY
-        MuteState.Weekends -> day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY
+    /** Whether an app that last alerted at [lastAlertMs] is still cooling down at [nowMs]. */
+    fun inCooldown(lastAlertMs: Long?, nowMs: Long, cooldownSeconds: Int): Boolean =
+        lastAlertMs != null && nowMs - lastAlertMs in 0 until cooldownSeconds * 1000L
+
+    /** How [rule] alerts at [now], before quiet hours. */
+    fun alertFor(rule: AppRule, defaultAlert: AlertMode, now: LocalDateTime): AlertMode {
+        val chosen = rule.alertWindows.firstOrNull { inAlertWindow(it, now) }?.alert ?: rule.alert
+        return if (chosen == AlertMode.Default) defaultAlert else chosen
+    }
+
+    fun inAlertWindow(window: AlertWindow, now: LocalDateTime): Boolean {
+        val minute = now.hour * 60 + now.minute
+        val today = now.dayOfWeek.value in window.days
+        val yesterday = now.dayOfWeek.minus(1).value in window.days
+        return when {
+            window.startMinute == window.endMinute -> today
+            window.startMinute < window.endMinute -> today && minute in window.startMinute until window.endMinute
+            else -> (today && minute >= window.startMinute) || (yesterday && minute < window.endMinute)
+        }
     }
 
     /** True if [minute] falls in [start, end), wrapping past midnight when start > end. */

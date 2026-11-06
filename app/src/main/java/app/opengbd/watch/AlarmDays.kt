@@ -23,6 +23,9 @@ object AlarmDays {
      */
     private const val SNOOZE_WINDOW_MINUTES = 40L
 
+    /** How long a ring is treated as still going, so the alert isn't changed as it starts. */
+    private const val RING_MINUTES = 1L
+
     /** The ring the watch's on/off state currently has to be right for. */
     private fun currentRing(alarm: Alarm, now: LocalDateTime): LocalDateTime {
         var ring = now.toLocalDate().minusDays(1).atTime(alarm.hour, alarm.minute)
@@ -47,6 +50,48 @@ object AlarmDays {
         }
         return null
     }
+
+    /** The alarm slots that will ring on some day, going by the user's choice rather than today's mode. */
+    fun ringingSlots(alarms: List<Alarm>, schedules: Map<Int, AlarmSchedule>): List<Int> =
+        alarms.indices.filter { (schedules[it]?.wanted ?: alarms[it].mode) != AlarmMode.Off }
+
+    private fun lastOrNextRing(alarm: Alarm, schedule: AlarmSchedule?, now: LocalDateTime): LocalDateTime? =
+        nextRing(alarm, schedule?.days ?: EVERY_DAY, now.minusMinutes(RING_MINUTES))
+
+    /**
+     * Which alarm's alert the watch should be holding, or null if none is set to ring. The watch has one
+     * beep/vibrate setting for all its alarms, so it has to be right for whichever rings next. An alarm
+     * that may be snoozing keeps it until its snooze ends, unless another alarm is due before then.
+     */
+    fun alarmToPrepareFor(alarms: List<Alarm>, schedules: Map<Int, AlarmSchedule>, now: LocalDateTime): Int? {
+        val slots = ringingSlots(alarms, schedules)
+        val next = slots
+            .mapNotNull { slot -> lastOrNextRing(alarms[slot], schedules[slot], now)?.let { slot to it } }
+            .minByOrNull { it.second } ?: return null
+        val snoozing = slots
+            .filter { (schedules[it]?.wanted ?: alarms[it].mode) == AlarmMode.Snooze }
+            .map { it to currentRing(alarms[it], now) }
+            .filter { (slot, ring) ->
+                !ring.isAfter(now) && ring.dayOfWeek.value in (schedules[slot]?.days ?: EVERY_DAY)
+            }
+            .maxByOrNull { it.second }
+        return if (snoozing != null && !next.second.isBefore(snoozing.second.plusMinutes(SNOOZE_WINDOW_MINUTES))) {
+            snoozing.first
+        } else {
+            next.first
+        }
+    }
+
+    /** When [alarmToPrepareFor] can next change. */
+    fun nextAlertCheck(alarms: List<Alarm>, schedules: Map<Int, AlarmSchedule>, now: LocalDateTime): LocalDateTime? =
+        ringingSlots(alarms, schedules).flatMap { slot ->
+            listOfNotNull(
+                lastOrNextRing(alarms[slot], schedules[slot], now)?.plusMinutes(RING_MINUTES),
+                nextCheck(alarms[slot], now).takeIf {
+                    (schedules[slot]?.wanted ?: alarms[slot].mode) == AlarmMode.Snooze
+                },
+            )
+        }.minOrNull()
 
     data class Plan(val alarms: List<Alarm>, val schedules: Map<Int, AlarmSchedule>)
 

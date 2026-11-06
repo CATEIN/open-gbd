@@ -37,7 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.opengbd.data.AlertMode
 import app.opengbd.data.AppRule
-import app.opengbd.data.MuteState
+import app.opengbd.watch.AlarmDays
 
 @Composable
 fun NotificationsScreen(vm: MainViewModel, onOpenApp: (String) -> Unit) {
@@ -46,10 +46,13 @@ fun NotificationsScreen(vm: MainViewModel, onOpenApp: (String) -> Unit) {
     val n = state.notifications
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
+    var showMuted by rememberSaveable { mutableStateOf(false) }
     var editingQuiet by remember { mutableStateOf<Boolean?>(null) } // true = start, false = end
 
     val filtered = apps.filter { row ->
         (showSystem || !row.app.isSystem || (row.rule?.lastNotified ?: 0L) > 0) &&
+            // Searching looks through muted apps too, so one can be found to turn it on.
+            (showMuted || query.isNotBlank() || mutedDays(row.rule, n.muteNewApps) != AlarmDays.EVERY_DAY) &&
             (query.isBlank() || row.app.label.contains(query, true) || row.app.packageName.contains(query, true))
     }
 
@@ -101,7 +104,10 @@ fun NotificationsScreen(vm: MainViewModel, onOpenApp: (String) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.size(8.dp))
-            FilterChip(selected = showSystem, onClick = { showSystem = !showSystem }, label = { Text("Show system apps") })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = showMuted, onClick = { showMuted = !showMuted }, label = { Text("Show muted apps") })
+                FilterChip(selected = showSystem, onClick = { showSystem = !showSystem }, label = { Text("Show system apps") })
+            }
         }
         items(filtered, key = { it.app.packageName }) { row ->
             AppRowItem(vm, row, n.defaultAlert, n.muteNewApps) { onOpenApp(row.app.packageName) }
@@ -144,16 +150,19 @@ private fun AppRowItem(vm: MainViewModel, row: AppRow, defaultAlert: AlertMode, 
     }
 }
 
+private fun mutedDays(rule: AppRule?, muteNewApps: Boolean): Set<Int> =
+    rule?.mutedDays ?: if (muteNewApps) AlarmDays.EVERY_DAY else emptySet()
+
 private fun statusLine(rule: AppRule?, defaultAlert: AlertMode, muteNewApps: Boolean): String {
-    val mute = rule?.muteState ?: if (muteNewApps) MuteState.Always else MuteState.Never
-    if (mute == MuteState.Always) return "Muted"
+    val muted = mutedDays(rule, muteNewApps)
+    if (muted == AlarmDays.EVERY_DAY) return "Muted"
     val alert = rule?.alert?.takeIf { it != AlertMode.Default } ?: defaultAlert
-    val base = alert.label.substringBefore(" (")
-    return when (mute) {
-        MuteState.Weekdays -> "$base · muted weekdays"
-        MuteState.Weekends -> "$base · muted weekends"
-        else -> base
-    }
+    return listOfNotNull(
+        alert.label.substringBefore(" ("),
+        "changes by time".takeIf { !rule?.alertWindows.isNullOrEmpty() },
+        "${(rule?.cooldownSeconds ?: 0) / 60} min cooldown".takeIf { (rule?.cooldownSeconds ?: 0) > 0 },
+        "muted ${formatDays(muted)}".takeIf { muted.isNotEmpty() },
+    ).joinToString(" · ")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

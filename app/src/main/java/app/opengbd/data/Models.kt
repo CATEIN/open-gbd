@@ -3,15 +3,6 @@ package app.opengbd.data
 import app.opengbd.watch.Gbd200Protocol.AlarmMode
 import kotlinx.serialization.Serializable
 
-/** When an app's notifications are blocked. Mirrors the Pebble app's per-app mute options. */
-@Serializable
-enum class MuteState(val label: String) {
-    Never("Never muted"),
-    Always("Always muted"),
-    Weekdays("Muted on weekdays"),
-    Weekends("Muted on weekends"),
-}
-
 /** How the watch announces a notification. Silent ones still land in the watch's notification list. */
 @Serializable
 enum class AlertMode(val label: String, val beep: Boolean, val vibrate: Boolean) {
@@ -46,11 +37,28 @@ enum class WatchCategory(val code: Int, val label: String) {
     Entertainment(11, "Entertainment"),
 }
 
+/**
+ * A time when an app alerts differently. [days] are the days the window starts on, so 22:00 to 02:00 on
+ * Friday includes early Saturday. The same start and end means all day.
+ */
+@Serializable
+data class AlertWindow(
+    val days: Set<Int> = setOf(1, 2, 3, 4, 5),
+    val startMinute: Int = 9 * 60,
+    val endMinute: Int = 17 * 60,
+    val alert: AlertMode = AlertMode.BeepAndVibrate,
+)
+
 @Serializable
 data class AppRule(
     val packageName: String,
-    val muteState: MuteState = MuteState.Never,
+    /** ISO days the app is muted, Monday = 1. All seven means always. */
+    val mutedDays: Set<Int> = emptySet(),
     val alert: AlertMode = AlertMode.Default,
+    /** Times that use a different alert from [alert]. The first that matches wins. */
+    val alertWindows: List<AlertWindow> = emptyList(),
+    /** After an alert, later notifications are sent silently for this long. 0 means no cooldown. */
+    val cooldownSeconds: Int = 0,
     /** Null means pick the category from the notification itself. */
     val category: WatchCategory? = null,
     /** Notifications whose title or text contain any of these (case-insensitive) are dropped. */
@@ -117,8 +125,12 @@ data class AppState(
     /** Added to the phone's time when syncing, on top of the measured Bluetooth delay. Like SmartSync's "Fine Adjustment". */
     val timeOffsetMs: Int = 0,
     val findPhoneAction: FindPhoneAction = FindPhoneAction.Ring,
-    /** How the watch's alarms alert. Never Default or Silent. */
+    /** How an alarm alerts if it has no entry in [alarmAlerts], and what the watch rests on with none set. */
     val alarmAlert: AlertMode = AlertMode.Vibrate,
+    /** By alarm slot, 0-3. Never Default or Silent. See [app.opengbd.watch.AlarmDays.alarmToPrepareFor]. */
+    val alarmAlerts: Map<Int, AlertMode> = emptyMap(),
     /** By alarm slot, 0-3. Alarms that ring every day have no entry. */
     val alarmSchedules: Map<Int, AlarmSchedule> = emptyMap(),
-)
+) {
+    fun alertForAlarm(index: Int): AlertMode = alarmAlerts[index] ?: alarmAlert
+}
