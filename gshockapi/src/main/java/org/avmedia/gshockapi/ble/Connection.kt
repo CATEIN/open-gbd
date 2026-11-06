@@ -148,6 +148,16 @@ object Connection {
         return true
     }
 
+    /** OpenGBD: see [IGShockManager.setFastLink]. */
+    fun setFastLink(fast: Boolean, onFast: () -> Unit = {}) {
+        bleManager?.setFastLink(fast, onFast)
+    }
+
+    /** OpenGBD: see [IGShockManager.writeAcked]. */
+    fun writeAcked(data: ByteArray, onAcked: () -> Unit) {
+        bleManager?.writeAcked(data, onAcked)
+    }
+
     fun isServiceSupported(handle: GetSetMode): Boolean =
         bleManager?.isServiceSupported(handle) == true
 

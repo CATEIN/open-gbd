@@ -7,6 +7,7 @@ import android.util.Log
 import app.opengbd.data.WatchCategory
 import app.opengbd.watch.AlarmDays
 import app.opengbd.watch.Gbd200Protocol
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.avmedia.gshockapi.ble.GetSetMode
 import java.time.LocalDateTime
@@ -93,6 +94,12 @@ class DebugCommandReceiver : BroadcastReceiver() {
                         tap.cancel()
                         log("sync done")
                     }
+                    "timetest" -> graph.scope.launch { timeTest(intent.getLongExtra("offset", 0L)) }
+                    "offset" -> {
+                        val ms = intent.getIntExtra("ms", 0)
+                        graph.settings.update { it.copy(timeOffsetMs = ms) }
+                        log("offset set to $ms")
+                    }
                     "alarm" -> {
                         // --ei index 3 --ei hour 7 --ei minute 0 --es mode On --es days 1,2,3 (or all)
                         val days = intent.getStringExtra("days").orEmpty()
@@ -122,6 +129,32 @@ class DebugCommandReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
+    }
+
+    /**
+     * For checking sync accuracy by eye: runs the real sync at three different points in a second, and
+     * after each the phone beeps on its own seconds while someone compares that with the watch's digit.
+     * Before each test it gives as many quick beeps as the test's number. --el offset N sets the offset.
+     */
+    private suspend fun timeTest(offsetMs: Long) {
+        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100)
+        listOf(100L, 400L, 700L).forEachIndexed { i, phase ->
+            delay(3_000)
+            repeat(i + 1) {
+                tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 120)
+                delay(300)
+            }
+            delay(1_000 + (phase - System.currentTimeMillis() % 1_000 + 1_000) % 1_000)
+            OpenGbdApp.graph.watch.syncTime(offsetMs)
+            log("test ${i + 1}: synced")
+            repeat(15) {
+                delay(1_000 - System.currentTimeMillis() % 1_000)
+                tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 60)
+                delay(100)
+            }
+        }
+        tone.release()
+        log("timetest done")
     }
 
     private suspend fun logAlarms(graph: AppGraph) {

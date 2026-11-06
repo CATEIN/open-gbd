@@ -39,12 +39,16 @@ interface GShock {
     fun enableNotifications()
     var connectionState: ConnectionState
     suspend fun write(handle: GetSetMode, data: ByteArray)
+    fun setFastLink(fast: Boolean, onFast: () -> Unit = {}) // OpenGBD
+    fun writeAcked(data: ByteArray, onAcked: () -> Unit) // OpenGBD
     fun isServiceSupported(handle: GetSetMode): Boolean
 }
 
 class IGShockManager(
     context: Context,
 ) : GShock by GShockManagerImpl(context)
+
+private const val FAST_LINK_MAX_INTERVAL_MS = 50.0 // OpenGBD
 
 private class GShockManagerImpl(
     context: Context,
@@ -378,6 +382,31 @@ private class GShockManagerImpl(
             GetSetMode.SP_DATA -> CasioConstants.CASIO_GET_CONFIGURATION_CHARACTERISTIC_UUID
         }
         return characteristicUUIDs.containsKey(uuid.toString())
+    }
+
+    /**
+     * OpenGBD: asks for a fast connection, or for Android's low-power one, which is the nearest to the
+     * slow link the watch otherwise settles on. The change can take seconds to reach the watch, and
+     * [onFast] is called once the link is actually fast.
+     */
+    override fun setFastLink(fast: Boolean, onFast: () -> Unit) {
+        setConnectionParametersListener { _, interval, latency, _ ->
+            val intervalMs = interval * 1.25
+            Timber.i("Link: interval=${intervalMs}ms latency=$latency")
+            if (fast && intervalMs <= FAST_LINK_MAX_INTERVAL_MS) onFast()
+        }
+        requestConnectionPriority(
+            if (fast) BluetoothGatt.CONNECTION_PRIORITY_HIGH else BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER,
+        ).enqueue()
+    }
+
+    /** OpenGBD: like [write] on the settings characteristic, calling [onAcked] when the watch acknowledges it. */
+    override fun writeAcked(data: ByteArray, onAcked: () -> Unit) {
+        val characteristic = writeCharacteristicHolder ?: return
+        RawTraffic.emit(RawTraffic.Direction.TX, characteristic.uuid, data)
+        writeCharacteristic(characteristic, data, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+            .done { onAcked() }
+            .enqueue()
     }
 
     override suspend fun write(handle: GetSetMode, data: ByteArray) {

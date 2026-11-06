@@ -114,7 +114,7 @@ data class AppState(
     val apps: Map<String, AppRule> = emptyMap(),
     val watch: SavedWatch? = null,
     val syncTimeOnConnect: Boolean = true,
-    /** Added to the phone's time when syncing, to make up for Bluetooth delay. Same as SmartSync's "Fine Adjustment". */
+    /** Added to the phone's time when syncing, on top of the measured Bluetooth delay. Like SmartSync's "Fine Adjustment". */
     val timeOffsetMs: Int = 0,
     val findPhoneAction: FindPhoneAction = FindPhoneAction.Ring,
     /** How the watch's alarms alert. Never Default or Silent. */

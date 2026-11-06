@@ -135,6 +135,23 @@ class Gbd200ProtocolTest {
     }
 
     @Test
+    fun currentTimeCarriesTheFractionIn256ths() {
+        val half = LocalDateTime.of(2026, 11, 2, 0, 0, 0, 500_000_000)
+        assertEquals(128, Gbd200Protocol.encodeCurrentTime(half)[9].toInt() and 0xFF)
+        val almost = LocalDateTime.of(2026, 11, 2, 0, 0, 0, 999_999_999)
+        assertEquals(255, Gbd200Protocol.encodeCurrentTime(almost)[9].toInt() and 0xFF)
+    }
+
+    @Test
+    fun tickError() {
+        assertEquals("on target", 0L, Gbd200Protocol.tickError(10_020, 0))
+        assertEquals("late", 50L, Gbd200Protocol.tickError(10_070, 0))
+        assertEquals("early, across the second", -30L, Gbd200Protocol.tickError(9_990, 0))
+        assertEquals("a +300 ms offset ticks at .700", 0L, Gbd200Protocol.tickError(9_720, 300))
+        assertEquals("a negative offset", 0L, Gbd200Protocol.tickError(10_320, -300))
+    }
+
+    @Test
     fun alertConfig() {
         assertArrayEquals(Gbd200Protocol.parseHex("4205FF1F0000"), Gbd200Protocol.encodeAlertConfig(beep = true, vibrate = false))
         assertArrayEquals(Gbd200Protocol.parseHex("42050000FF1F"), Gbd200Protocol.encodeAlertConfig(beep = false, vibrate = true))

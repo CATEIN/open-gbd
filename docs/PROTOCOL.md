@@ -18,7 +18,7 @@ notifications.
 | Beep / vibrate | `0x42`: byte 1 modes (bits 0-1 beep, bits 2-3 vibration; `01` = USER), bytes 2-3 beep mask, bytes 4-5 vibration mask (LE16, `0x1FFF` = all) | yes |
 | Alarm alert style | Alarms follow the same `0x42` masks as notifications | yes |
 | Alarms | `0x15` alarm 1, `0x16` alarms 2-4 (four slots, three used). 4 bytes each: flags (`00` off, `40` on, `50` snooze), unknown, hour, minute. No day-of-week field is known | yes |
-| Time | `09 [year LE16] month day hour minute second [day of week, Sunday = 0] 00 01` | yes |
+| Time | `09 [year LE16] month day hour minute second [day of week, Sunday = 0] [fraction, 1/256 s] 01`. Taken as the time on arrival. Not readable: `GET 09` gets no reply | yes |
 | Phone finder | Watch sends `0A 02` (start) or `0A 00` (stop) on `26eb002d`. If it wasn't connected, the press arrives as the connection's reason instead | yes |
 | Watch condition | `0x28`: byte 1 coarse battery level (`06` at both 2.897 V and 2.997 V, scale unknown), byte 2 whole °C | temperature only |
 | Screen changes | Watch sends `3D 11` / `3D 01` when leaving / returning to its main screen. Ordinary button presses send nothing | yes |
@@ -31,8 +31,14 @@ notifications.
   app sets every bit the same way in `0x42`, waits 150 ms, sends the notification, and restores the alarm
   choice 2 seconds later.
 - **Time sync.** GShockAPI's sync runs DST and world-city steps first. The GBD-200 answers those with
-  `FF 81 1E` and the time never gets sent, so this app sends only `0x09`. The packet holds whole seconds,
-  so it's sent exactly on a second boundary.
+  `FF 81 1E` and the time never gets sent, so this app sends only `0x09`. Compared by eye against a beep
+  on the phone's seconds: sent half a second late with fraction 0, the watch ran half a second behind; with
+  fraction 128, it lined up. Write acknowledgements usually take 100 to 270 ms, but the link can idle where
+  they take 800 to 1600 ms in steps of about 400 ms, so the app asks for a fast link before sending.
+- **Time packets show the watch's tick.** A `0x09` write isn't acknowledged until just after the watch's next
+  tick under the new time. Shifting the time by 300 or 700 ms moved the acknowledgements by the same amount,
+  so they stay about 50 ms after the tick. The first in a burst is often late. The app uses this to measure
+  and correct its sync.
 - **Why upstream can't control vibration here.** Upstream always sends id `0` and alert `1`, and only knows
   the DW-H5600's vibration byte.
 

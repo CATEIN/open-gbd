@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothDevice
 import android.content.Context
 import app.opengbd.data.AlertMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -171,22 +172,77 @@ class WatchController(private val context: Context, private val scope: Coroutine
     }
 
     /**
-     * Sets the watch to the phone's time plus [offsetMs]. The packet carries whole seconds only, so it
-     * is sent exactly when the offset clock reaches a new second, which keeps the watch's seconds in
-     * step with the phone's. [offsetMs] makes up for Bluetooth delay.
+     * Sets the watch to the phone's time plus [offsetMs], and checks the result. The watch can't be asked
+     * for its time, but it acknowledges a time packet just after its next tick, so the acknowledgement
+     * shows where its seconds now fall. Each send corrects the error measured from the one before.
+     *
+     * A GBD-200's link can idle at about 0.4 s per exchange, which would swamp all of this, so it's sped
+     * up just for the sync.
      */
     suspend fun syncTime(offsetMs: Long) {
         if (!isConnected) return
         val ok = apiLock.withLock {
             runCatching {
-                val target = System.currentTimeMillis() + offsetMs
-                delay(1_000 - target % 1_000)
-                val second = (System.currentTimeMillis() + offsetMs + 500) / 1_000 * 1_000
-                val time = LocalDateTime.ofInstant(Instant.ofEpochMilli(second), ZoneId.systemDefault())
-                Connection.writeInOrder(GetSetMode.SET, Gbd200Protocol.encodeCurrentTime(time))
+                val fast = CompletableDeferred<Unit>()
+                Connection.setFastLink(true) { fast.complete(Unit) }
+                try {
+                    // If this times out, the delay measured next decides how far to trust the result.
+                    withTimeoutOrNull(SYNC_LINK_TIMEOUT_MS) { fast.await() }
+                        ?: Timber.w("Time sync: the link didn't speed up")
+                    delay(SYNC_LINK_SETTLE_MS)
+                    sendTime(offsetMs)
+                } finally {
+                    Connection.setFastLink(false)
+                }
             }.onFailure { Timber.e(it, "Time sync failed") }.getOrDefault(false)
         }
         if (ok) _state.update { it.copy(lastTimeSync = System.currentTimeMillis()) }
+    }
+
+    /** Call with [apiLock] held. Returns whether the watch acknowledged a time. */
+    private suspend fun sendTime(offsetMs: Long): Boolean {
+        val typical = typicalWriteDelay()
+        if (typical == null) {
+            Timber.w("Time sync skipped: the watch isn't acknowledging writes")
+            return false
+        }
+        // The packet lands somewhere between being sent and being acknowledged, so start from half.
+        var lead = typical / 2
+        var sent = false
+        for (attempt in 1..SYNC_ATTEMPTS) {
+            val at = System.currentTimeMillis() + offsetMs + lead
+            val time = LocalDateTime.ofInstant(Instant.ofEpochMilli(at), ZoneId.systemDefault())
+            val ackAt = timedWrite(Gbd200Protocol.encodeCurrentTime(time)) ?: continue
+            sent = true
+            val error = Gbd200Protocol.tickError(ackAt, offsetMs)
+            Timber.i("Time sent: attempt $attempt, lead ${lead}ms, tick error ${error}ms, typical ${typical}ms")
+            // If the link stayed slow, acknowledgements say little about the tick. One send has to do.
+            if (typical > SYNC_MAX_TRUSTED_DELAY_MS) break
+            // The first acknowledgement is often late, and so is an occasional later one.
+            if (attempt == 1 || kotlin.math.abs(error) > SYNC_MAX_PLAUSIBLE_ERROR_MS) continue
+            if (kotlin.math.abs(error) <= SYNC_GOOD_ENOUGH_MS) break
+            lead += error
+        }
+        return sent
+    }
+
+    /** Median acknowledgement time, from rewriting the alert config the watch already has. Call with [apiLock] held. */
+    private suspend fun typicalWriteDelay(): Long? {
+        val config = lastAlertConfig
+            ?: Gbd200Protocol.encodeAlertConfig(beep = restingAlert.beep, vibrate = restingAlert.vibrate)
+        val samples = List(SYNC_PROBES) {
+            delay(SYNC_PROBE_GAP_MS)
+            val start = System.currentTimeMillis()
+            timedWrite(config)?.minus(start)
+        }.filterNotNull().sorted()
+        return samples.getOrNull(samples.size / 2)
+    }
+
+    /** Writes [bytes] and returns the phone's time when the watch acknowledged it, or null if it didn't. */
+    private suspend fun timedWrite(bytes: ByteArray): Long? {
+        val acked = CompletableDeferred<Long>()
+        Connection.writeAcked(bytes) { acked.complete(System.currentTimeMillis()) }
+        return withTimeoutOrNull(SYNC_ACK_TIMEOUT_MS) { acked.await() }
     }
 
     suspend fun refreshBattery() {
@@ -331,6 +387,16 @@ class WatchController(private val context: Context, private val scope: Coroutine
         const val ALERT_CONFIG_SETTLE_MS = 150L
         /** How long a notification's alert style stays before alarms get theirs back. */
         const val ALERT_RESTORE_DELAY_MS = 2_000L
+        const val SYNC_LINK_TIMEOUT_MS = 6_000L
+        const val SYNC_LINK_SETTLE_MS = 200L
+        const val SYNC_PROBES = 5
+        const val SYNC_PROBE_GAP_MS = 80L
+        const val SYNC_ATTEMPTS = 5
+        const val SYNC_GOOD_ENOUGH_MS = 15L
+        /** Beyond this, a measurement is a late acknowledgement rather than the watch being that far off. */
+        const val SYNC_MAX_PLAUSIBLE_ERROR_MS = 200L
+        const val SYNC_MAX_TRUSTED_DELAY_MS = 400L
+        const val SYNC_ACK_TIMEOUT_MS = 2_000L
         const val WATCH_CONDITION: Byte = 0x28
         const val FIND_PHONE: Byte = 0x0A
     }

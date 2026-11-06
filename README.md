@@ -24,7 +24,7 @@ library, but the GBD-200 packets this app relies on may not apply to them.
 
 **Watch**
 - Key vibration, operation sound, auto light, long backlight, 24-hour time, and power saving
-- Time sync on connect or on demand, with an offset to make up for Bluetooth delay
+- Time sync on connect or on demand, which measures Bluetooth delay itself, with an optional offset
 - Phone finder: ring the phone, skip a track, play/pause, or do nothing
 - Temperature, and the phone's time alongside for checking the sync
 

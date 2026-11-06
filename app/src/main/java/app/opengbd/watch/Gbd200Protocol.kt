@@ -124,9 +124,12 @@ object Gbd200Protocol {
     /**
      * `09 [year LE16] [month] [day] [hour] [minute] [second] [day of week, Sunday = 0] [fraction] [reason]`
      *
+     * The fraction is in 1/256 s. The watch takes the packet as the time at the moment it arrives, fraction
+     * included, so it can be sent at any point in a second (tested by eye on a GBD-200). Reason 1 is a
+     * manual sync.
+     *
      * GShockAPI's version sends Sunday as 7 and first runs DST and world-city steps that the GBD-200
-     * refuses (it answers `FF 81 1E` and the time is never written). Gadgetbridge's GBD-200 driver
-     * sends only this packet, with the fraction 0 and reason 1 (manual sync).
+     * refuses (it answers `FF 81 1E` and the time is never written).
      */
     fun encodeCurrentTime(time: LocalDateTime): ByteArray = byteArrayOf(
         CURRENT_TIME,
@@ -137,9 +140,22 @@ object Gbd200Protocol {
         time.minute.toByte(),
         time.second.toByte(),
         (time.dayOfWeek.value % 7).toByte(),
-        0x00,
+        (time.nano.toLong() * 256 / 1_000_000_000).toByte(),
         0x01,
     )
+
+    /** Roughly how long an acknowledgement takes to get back once the watch sends it, on a fast link. */
+    private const val ACK_RETURN_MS = 20L
+
+    /**
+     * How far after the moment it should be, in ms, the watch ticked, given when it acknowledged a time
+     * packet. It acknowledges just after its next tick (measured on a GBD-200), and that tick should fall
+     * where the phone's time plus [offsetMs] reaches a whole second.
+     */
+    fun tickError(ackAtMs: Long, offsetMs: Long): Long {
+        val phase = Math.floorMod(ackAtMs + offsetMs - ACK_RETURN_MS, 1_000L)
+        return if (phase >= 500) phase - 1_000 else phase
+    }
 
     // ---------------------------------------------------------------- alarms (0x15, 0x16)
 
