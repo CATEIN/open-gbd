@@ -99,7 +99,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun forgetWatch() {
         viewModelScope.launch {
-            graph.settings.update { it.copy(watch = null) }
+            // Schedules belong to this watch's alarm slots.
+            graph.settings.update { it.copy(watch = null, alarmSchedules = emptyMap()) }
             graph.watch.disconnect()
             WatchService.stop(getApplication())
         }
@@ -127,9 +128,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         graph.settings.update { it.copy(findPhoneAction = action) }
     }
 
-    fun setAlarm(index: Int, alarm: Gbd200Protocol.Alarm) = viewModelScope.launch {
-        val current = watch.value.alarms ?: return@launch
-        graph.watch.writeAlarms(current.toMutableList().also { it[index] = alarm })
+    fun setAlarm(index: Int, alarm: Gbd200Protocol.Alarm, days: Set<Int>) = viewModelScope.launch {
+        graph.alarmScheduler.edit(index, alarm, days)
     }
 
     fun setAlarmAlert(mode: AlertMode) = viewModelScope.launch {

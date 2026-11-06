@@ -1,5 +1,6 @@
 package app.opengbd.data
 
+import app.opengbd.watch.Gbd200Protocol.AlarmMode
 import kotlinx.serialization.Serializable
 
 /** When an app's notifications are blocked. Mirrors the Pebble app's per-app mute options. */
@@ -94,6 +95,19 @@ enum class FindPhoneAction(val label: String) {
 @Serializable
 data class SavedWatch(val address: String, val name: String)
 
+/** An alarm that only rings on some days. See [app.opengbd.watch.AlarmDays]. */
+@Serializable
+data class AlarmSchedule(
+    /** ISO day numbers, Monday = 1. Never empty, and never all seven. */
+    val days: Set<Int>,
+    /** The mode the user chose. The watch holds this on days the alarm rings, and Off otherwise. */
+    val wanted: AlarmMode,
+    /** The mode last seen on the watch, to notice when it's changed on the watch itself. */
+    val applied: AlarmMode,
+    /** The mode being written, until it's confirmed. */
+    val pending: AlarmMode? = null,
+)
+
 @Serializable
 data class AppState(
     val notifications: NotificationSettings = NotificationSettings(),
@@ -105,4 +119,6 @@ data class AppState(
     val findPhoneAction: FindPhoneAction = FindPhoneAction.Ring,
     /** How the watch's alarms alert. Never Default or Silent. */
     val alarmAlert: AlertMode = AlertMode.Vibrate,
+    /** By alarm slot, 0-3. Alarms that ring every day have no entry. */
+    val alarmSchedules: Map<Int, AlarmSchedule> = emptyMap(),
 )

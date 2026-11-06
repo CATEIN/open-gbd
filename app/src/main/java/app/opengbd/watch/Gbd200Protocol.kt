@@ -1,6 +1,7 @@
 package app.opengbd.watch
 
 import app.opengbd.data.WatchCategory
+import kotlinx.serialization.Serializable
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -146,6 +147,7 @@ object Gbd200Protocol {
     const val ALARMS_2_TO_4: Byte = 0x16
     const val ALARM_COUNT = 4
 
+    @Serializable
     enum class AlarmMode(val label: String) { Off("Off"), On("On"), Snooze("On + snooze") }
 
     data class Alarm(val hour: Int, val minute: Int, val mode: AlarmMode)

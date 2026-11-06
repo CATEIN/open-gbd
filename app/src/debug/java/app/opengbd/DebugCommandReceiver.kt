@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import app.opengbd.data.WatchCategory
+import app.opengbd.watch.AlarmDays
 import app.opengbd.watch.Gbd200Protocol
 import kotlinx.coroutines.launch
 import org.avmedia.gshockapi.ble.GetSetMode
@@ -92,13 +93,40 @@ class DebugCommandReceiver : BroadcastReceiver() {
                         tap.cancel()
                         log("sync done")
                     }
-                    "state" ->log("connected=${graph.watch.isConnected} state=${graph.watch.state.value.phase}")
+                    "alarm" -> {
+                        // --ei index 3 --ei hour 7 --ei minute 0 --es mode On --es days 1,2,3 (or all)
+                        val days = intent.getStringExtra("days").orEmpty()
+                            .let { if (it == "all") AlarmDays.EVERY_DAY else it.split(",").map(String::toInt).toSet() }
+                        graph.alarmScheduler.edit(
+                            intent.getIntExtra("index", 0),
+                            Gbd200Protocol.Alarm(
+                                intent.getIntExtra("hour", 0),
+                                intent.getIntExtra("minute", 0),
+                                Gbd200Protocol.AlarmMode.valueOf(intent.getStringExtra("mode") ?: "On"),
+                            ),
+                            days,
+                        )
+                        logAlarms(graph)
+                    }
+                    "reconcile" -> {
+                        graph.alarmScheduler.reconcile()
+                        logAlarms(graph)
+                    }
+                    "state" -> {
+                        log("connected=${graph.watch.isConnected} state=${graph.watch.state.value.phase}")
+                        logAlarms(graph)
+                    }
                     else -> log("unknown op")
                 }
             } finally {
                 pending.finish()
             }
         }
+    }
+
+    private suspend fun logAlarms(graph: AppGraph) {
+        log("alarms=${graph.watch.state.value.alarms}")
+        log("schedules=${graph.settings.awaitLoaded().alarmSchedules}")
     }
 
     private fun log(msg: String) = Log.i("OpenGBD-CMD", msg)

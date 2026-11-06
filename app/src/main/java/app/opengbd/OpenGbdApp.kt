@@ -3,6 +3,7 @@ package app.opengbd
 import android.app.Application
 import app.opengbd.data.SettingsStore
 import app.opengbd.notifications.NotificationLog
+import app.opengbd.watch.AlarmScheduler
 import app.opengbd.watch.FindPhone
 import app.opengbd.watch.WatchController
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +21,7 @@ class AppGraph(app: Application) {
     val watch = WatchController(app, scope)
     val log = NotificationLog()
     val findPhone = FindPhone(app, scope, watch, settings).also { it.start() }
+    val alarmScheduler = AlarmScheduler(app, scope, watch, settings).also { it.start() }
 
     init {
         scope.launch {
@@ -31,7 +33,8 @@ class AppGraph(app: Application) {
 class OpenGbdApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        Timber.plant(Timber.DebugTree())
+        // Release builds stay out of logcat: the BLE layer logs raw frames, including notifications.
+        if (BuildConfig.DEBUG) Timber.plant(Timber.DebugTree())
         graph = AppGraph(this)
     }
 

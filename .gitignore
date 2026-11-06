@@ -7,3 +7,10 @@ local.properties
 *.iml
 .kotlin/
 captures/
+*.jks
+*.keystore
+*.apk
+*.aab
+*.hprof
+btsnoop_hci.log
+bugreport*.zip

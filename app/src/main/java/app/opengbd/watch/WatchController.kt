@@ -76,6 +76,11 @@ class WatchController(private val context: Context, private val scope: Coroutine
     /** true when the watch's phone finder is pressed, false when the watch says to stop. */
     val findPhone: SharedFlow<Boolean> = _findPhone.asSharedFlow()
 
+    private val _ready = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Fires once per connection, after the watch's settings and alarms have been read. */
+    val ready: SharedFlow<Unit> = _ready.asSharedFlow()
+
     init {
         ProgressEvents.runEventActions(
             "OpenGBD.WatchController",
@@ -162,6 +167,7 @@ class WatchController(private val context: Context, private val scope: Coroutine
         refreshBattery()
         refreshSettings()
         refreshAlarms()
+        _ready.tryEmit(Unit)
     }
 
     /**
@@ -199,23 +205,34 @@ class WatchController(private val context: Context, private val scope: Coroutine
         _state.update { it.copy(rawSettings = raw, settings = Gbd200Protocol.BasicSettings.decode(raw)) }
     }
 
-    suspend fun refreshAlarms() {
-        val raw15 = request(byteArrayOf(Gbd200Protocol.ALARM_1)) ?: return
-        val raw16 = request(byteArrayOf(Gbd200Protocol.ALARMS_2_TO_4)) ?: return
+    /** Returns false if the watch didn't answer, in which case the alarms in [state] are unchanged. */
+    suspend fun refreshAlarms(): Boolean {
+        val raw15 = request(byteArrayOf(Gbd200Protocol.ALARM_1)) ?: return false
+        val raw16 = request(byteArrayOf(Gbd200Protocol.ALARMS_2_TO_4)) ?: return false
         _state.update { it.copy(rawAlarms = raw15 to raw16, alarms = Gbd200Protocol.decodeAlarms(raw15, raw16)) }
+        return true
     }
 
-    suspend fun writeAlarms(alarms: List<Gbd200Protocol.Alarm>) {
-        val (raw15, raw16) = _state.value.rawAlarms ?: return
+    /**
+     * Returns true once the watch has been read back, so [state] then shows what it really holds.
+     * Writes succeed quietly even if the connection is going away, so a true doesn't by itself mean
+     * the watch took the change; compare the alarms in [state].
+     */
+    suspend fun writeAlarms(alarms: List<Gbd200Protocol.Alarm>): Boolean {
+        if (!isConnected) return false
+        val (raw15, raw16) = _state.value.rawAlarms ?: return false
         val (new15, new16) = Gbd200Protocol.encodeAlarms(alarms, raw15, raw16)
-        apiLock.withLock {
-            if (!new15.contentEquals(raw15)) Connection.writeInOrder(GetSetMode.SET, new15)
-            if (!new16.contentEquals(raw16)) Connection.writeInOrder(GetSetMode.SET, new16)
+        val written = apiLock.withLock {
+            runCatching {
+                if (!new15.contentEquals(raw15)) Connection.writeInOrder(GetSetMode.SET, new15)
+                if (!new16.contentEquals(raw16)) Connection.writeInOrder(GetSetMode.SET, new16)
+            }.onFailure { Timber.e(it, "Alarm write failed") }.isSuccess
         }
+        if (!written) return false
         // Optimistic update, then confirm against what the watch reports.
         _state.update { it.copy(rawAlarms = new15 to new16, alarms = alarms) }
         delay(300)
-        refreshAlarms()
+        return refreshAlarms()
     }
 
     suspend fun writeSettings(settings: Gbd200Protocol.BasicSettings) {
