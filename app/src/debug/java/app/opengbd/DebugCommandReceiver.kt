@@ -80,6 +80,11 @@ class DebugCommandReceiver : BroadcastReceiver() {
                         )
                         log("notify $mode sent=${graph.watch.sendNotification(packet, mode)}")
                     }
+                    "dailysync" -> {
+                        // Runs the daily sync as if its time had come.
+                        graph.dailySync.onDue()
+                        log("dailysync done, lastTimeSync=${graph.watch.state.value.lastTimeSync}")
+                    }
                     "sync" -> {
                         // Syncs with an explicit offset and logs every frame written meanwhile.
                         val offset = intent.getLongExtra("offset", 0L)

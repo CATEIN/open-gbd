@@ -57,6 +57,15 @@ fun WatchScreen(
     val app by vm.appState.collectAsState()
     val watch by vm.watch.collectAsState()
     var editingOffset by remember { mutableStateOf(false) }
+    var editingDailySync by remember { mutableStateOf(false) }
+
+    if (editingDailySync) {
+        TimeDialog(
+            initialMinute = app.dailySyncMinute,
+            onDismiss = { editingDailySync = false },
+            onConfirm = { vm.setDailySync(true, it); editingDailySync = false },
+        )
+    }
 
     if (editingOffset) {
         OffsetDialog(
@@ -139,6 +148,17 @@ fun WatchScreen(
 
         SectionCard("App") {
             SwitchRow("Sync time on connect", app.syncTimeOnConnect, { vm.setSyncTimeOnConnect(it) })
+            SwitchRow(
+                "Daily time sync",
+                app.dailySyncEnabled,
+                { vm.setDailySync(it) },
+                "Once a day, or when the watch next connects if it's away",
+            )
+            if (app.dailySyncEnabled) {
+                ClickRow("Daily sync time", "%02d:%02d".format(app.dailySyncMinute / 60, app.dailySyncMinute % 60)) {
+                    editingDailySync = true
+                }
+            }
             ClickRow("Time sync offset", formatOffset(app.timeOffsetMs) + " (added to the phone's time when syncing)") {
                 editingOffset = true
             }

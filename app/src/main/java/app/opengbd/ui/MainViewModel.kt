@@ -125,6 +125,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         graph.settings.update { it.copy(syncTimeOnConnect = on) }
     }
 
+    fun setDailySync(enabled: Boolean, minute: Int = appState.value.dailySyncMinute) = viewModelScope.launch {
+        graph.settings.update { it.copy(dailySyncEnabled = enabled, dailySyncMinute = minute.coerceIn(0, 1439)) }
+    }
+
     fun setFindPhoneAction(action: FindPhoneAction) = viewModelScope.launch {
         graph.settings.update { it.copy(findPhoneAction = action) }
     }

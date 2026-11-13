@@ -124,6 +124,10 @@ data class AppState(
     val syncTimeOnConnect: Boolean = true,
     /** Added to the phone's time when syncing, on top of the measured Bluetooth delay. Like SmartSync's "Fine Adjustment". */
     val timeOffsetMs: Int = 0,
+    /** Sync the time once a day at [dailySyncMinute]. See [app.opengbd.watch.DailySync]. */
+    val dailySyncEnabled: Boolean = false,
+    /** Minutes after midnight, 0-1439. Kept while the daily sync is off. */
+    val dailySyncMinute: Int = 180,
     val findPhoneAction: FindPhoneAction = FindPhoneAction.Ring,
     /** How an alarm alerts if it has no entry in [alarmAlerts], and what the watch rests on with none set. */
     val alarmAlert: AlertMode = AlertMode.Vibrate,

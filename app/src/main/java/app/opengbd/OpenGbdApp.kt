@@ -4,6 +4,7 @@ import android.app.Application
 import app.opengbd.data.SettingsStore
 import app.opengbd.notifications.NotificationLog
 import app.opengbd.watch.AlarmScheduler
+import app.opengbd.watch.DailySync
 import app.opengbd.watch.FindPhone
 import app.opengbd.watch.WatchController
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,7 @@ class AppGraph(app: Application) {
     val log = NotificationLog()
     val findPhone = FindPhone(app, scope, watch, settings).also { it.start() }
     val alarmScheduler = AlarmScheduler(app, scope, watch, settings).also { it.start() }
+    val dailySync = DailySync(app, scope, watch, settings).also { it.start() }
 }
 
 class OpenGbdApp : Application() {
