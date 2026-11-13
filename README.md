@@ -22,10 +22,13 @@ library, but the GBD-200 packets this app relies on may not apply to them.
 - All four of the watch's alarms: time, off, on, or on with snooze
 - Ring only on chosen days of the week, and beep, vibrate or both for each alarm
   ([how this works](#alarm-days-and-alerts))
+- Phone backup: the phone rings a few minutes after a watch alarm, unless you've unlocked it since.
+  The watch doesn't report when an alarm is stopped, so unlocking the phone is the sign you're up.
 
 **Watch**
 - Key vibration, operation sound, auto light, long backlight, 24-hour time, and power saving
-- Time sync on connect or on demand, which measures Bluetooth delay itself, with an optional offset
+- Time sync on connect, daily at a chosen time, or on demand, which measures Bluetooth delay itself,
+  with an optional offset
 - Phone finder: ring the phone, skip a track, play/pause, or do nothing
 - Temperature, and the phone's time alongside for checking the sync
 

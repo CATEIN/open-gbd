@@ -135,6 +135,8 @@ data class AppState(
     val alarmAlerts: Map<Int, AlertMode> = emptyMap(),
     /** By alarm slot, 0-3. Alarms that ring every day have no entry. */
     val alarmSchedules: Map<Int, AlarmSchedule> = emptyMap(),
+    /** By alarm slot, 0-3: minutes after the watch alarm to ring the phone. See [app.opengbd.watch.BackupAlarm]. */
+    val backupAlarms: Map<Int, Int> = emptyMap(),
 ) {
     fun alertForAlarm(index: Int): AlertMode = alarmAlerts[index] ?: alarmAlert
 }

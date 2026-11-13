@@ -80,6 +80,12 @@ class DebugCommandReceiver : BroadcastReceiver() {
                         )
                         log("notify $mode sent=${graph.watch.sendNotification(packet, mode)}")
                     }
+                    "backup" -> {
+                        // Runs a backup alarm as if the watch rang --ei ago seconds ago (default 60).
+                        val ago = intent.getIntExtra("ago", 60) * 1000L
+                        graph.backupAlarm.onDue(System.currentTimeMillis() - ago, snooze = false)
+                        log("backup run, watch rang ${ago / 1000}s ago")
+                    }
                     "dailysync" -> {
                         // Runs the daily sync as if its time had come.
                         graph.dailySync.onDue()

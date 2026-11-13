@@ -77,6 +77,25 @@ fun AlarmsScreen(vm: MainViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (app.backupAlarms.isNotEmpty() && !vm.canShowFullScreenAlarm()) {
+                    val context = LocalContext.current
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Backup alarms can't show over the lock screen until you allow it.",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        TextButton(onClick = {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                    android.net.Uri.parse("package:${context.packageName}"),
+                                ),
+                            )
+                        }) { Text("Allow") }
+                    }
+                }
                 alarms.forEachIndexed { i, onWatch ->
                     val schedule = app.alarmSchedules[i]
                     // On a skipped day the watch holds Off; show what the user chose instead.
@@ -93,6 +112,8 @@ fun AlarmsScreen(vm: MainViewModel) {
                         onMode = { vm.setAlarm(i, alarm.copy(mode = it), days) },
                         onDays = { vm.setAlarm(i, alarm, it) },
                         onAlert = { vm.setAlarmAlert(i, it) },
+                        backupMinutes = app.backupAlarms[i] ?: 0,
+                        onBackup = { vm.setBackupAlarm(i, it) },
                     )
                 }
             }
@@ -128,6 +149,8 @@ private fun AlarmCard(
     onMode: (AlarmMode) -> Unit,
     onDays: (Set<Int>) -> Unit,
     onAlert: (AlertMode) -> Unit,
+    backupMinutes: Int,
+    onBackup: (Int) -> Unit,
 ) {
     SectionCard("Alarm $number") {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -149,6 +172,26 @@ private fun AlarmCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 AlertSegments(listOf(AlertMode.Vibrate, AlertMode.Beep, AlertMode.BeepAndVibrate), alert, enabled, onAlert)
+                Text("Phone backup", style = MaterialTheme.typography.labelLarge)
+                val options = listOf(0 to "Off", 2 to "2 min", 5 to "5 min", 10 to "10 min", 15 to "15 min")
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    options.forEachIndexed { i, (minutes, label) ->
+                        SegmentedButton(
+                            selected = backupMinutes == minutes,
+                            onClick = { onBackup(minutes) },
+                            shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                            icon = {},
+                            label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+                        )
+                    }
+                }
+                if (backupMinutes > 0) {
+                    Text(
+                        "The phone rings $backupMinutes min after the watch, unless you unlock it first.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                 AlarmMode.entries.forEachIndexed { i, mode ->

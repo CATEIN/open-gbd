@@ -129,6 +129,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         graph.settings.update { it.copy(dailySyncEnabled = enabled, dailySyncMinute = minute.coerceIn(0, 1439)) }
     }
 
+    fun setBackupAlarm(index: Int, minutes: Int) = viewModelScope.launch {
+        graph.settings.update {
+            it.copy(backupAlarms = if (minutes > 0) it.backupAlarms + (index to minutes) else it.backupAlarms - index)
+        }
+    }
+
+    fun canShowFullScreenAlarm() = graph.backupAlarm.canShowFullScreen()
+
     fun setFindPhoneAction(action: FindPhoneAction) = viewModelScope.launch {
         graph.settings.update { it.copy(findPhoneAction = action) }
     }
