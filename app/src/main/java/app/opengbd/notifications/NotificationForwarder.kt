@@ -120,7 +120,9 @@ class NotificationForwarder : NotificationListenerService() {
             text = text,
             subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty(),
             androidCategory = n.category,
-            isOngoing = sbn.isOngoing,
+            // A background service's notice is a status, never a message, even when the app
+            // hasn't marked it ongoing (like Messages' "connected to paired device" notice).
+            isOngoing = sbn.isOngoing || n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0,
             isGroupSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
             isLocalOnly = n.flags and Notification.FLAG_LOCAL_ONLY != 0,
         )
