@@ -139,6 +139,26 @@ data class AppState(
     val alarmSchedules: Map<Int, AlarmSchedule> = emptyMap(),
     /** By alarm slot, 0-3: minutes after the watch alarm to ring the phone. See [app.opengbd.watch.BackupAlarm]. */
     val backupAlarms: Map<Int, Int> = emptyMap(),
+    /** Listen for the Pebble ring's click webhook and show the weather. See [app.opengbd.weather.RingWeather]. */
+    val ringWeather: Boolean = false,
+    /** The latest weather from Breezy Weather's data sharing. */
+    val weather: WeatherReport? = null,
 ) {
     fun alertForAlarm(index: Int): AlertMode = alarmAlerts[index] ?: alarmAlert
 }
+
+/** Current weather, in the units shown on the watch. */
+@Serializable
+data class WeatherReport(
+    val tempC: Int,
+    val condition: String,
+    val highC: Int? = null,
+    val lowC: Int? = null,
+    val humidity: Int? = null,
+    val windKmh: Int? = null,
+    val location: String = "",
+    /** When the weather source observed it. */
+    val observedMs: Long,
+    /** When it reached this app. */
+    val receivedMs: Long,
+)

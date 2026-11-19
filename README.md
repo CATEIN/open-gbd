@@ -30,6 +30,8 @@ library, but the GBD-200 packets this app relies on may not apply to them.
 - Time sync on connect, daily at a chosen time, or on demand, which measures Bluetooth delay itself,
   with an optional offset
 - Phone finder: ring the phone, skip a track, play/pause, or do nothing
+- Weather on demand: a Pebble Index 01 ring click (via the Pebble app's click webhook, sent to
+  `http://127.0.0.1:8765/ring`) shows the current weather from Breezy Weather's data sharing
 - Temperature, and the phone's time alongside for checking the sync
 
 **For tinkerers**

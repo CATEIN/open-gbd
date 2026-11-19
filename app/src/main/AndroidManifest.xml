@@ -26,6 +26,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- The backup alarm shows over the lock screen. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Only for the ring button's webhook, which listens on the phone's loopback address. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Find my phone vibrates the phone while it rings. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
@@ -99,6 +101,15 @@
         <receiver
             android:name=".watch.BackupAlarm$ActionReceiver"
             android:exported="false" />
+
+        <!-- Breezy Weather's data sharing, in Gadgetbridge's format. Breezy only lists apps that have this. -->
+        <receiver
+            android:name=".weather.RingWeather$Receiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="nodomain.freeyourgadget.gadgetbridge.ACTION_GENERIC_WEATHER" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".watch.DailySync$Receiver"

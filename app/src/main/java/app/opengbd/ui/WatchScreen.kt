@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.opengbd.data.FindPhoneAction
 import app.opengbd.watch.Phase
+import app.opengbd.weather.RingWeather
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -144,6 +145,41 @@ fun WatchScreen(
 
         SectionCard("Phone finder button") {
             RadioGroup(FindPhoneAction.entries, app.findPhoneAction, { it.label }) { vm.setFindPhoneAction(it) }
+        }
+
+        SectionCard("Weather from Pebble ring") {
+            SwitchRow(
+                "Show weather on button",
+                app.ringWeather,
+                { vm.setRingWeather(it) },
+                "Sends the weather to the watch when your Index 01 ring calls the webhook below",
+            )
+            if (app.ringWeather) {
+                val context = LocalContext.current
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "1. In Breezy Weather, Settings, Widgets & Live Wallpaper, Data sharing: turn on Gadgetbridge and tick Open GBD.\n" +
+                            "2. In the Pebble app's Index 01 Ring Button settings, set a click to Webhook with this address:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(RingWeather.URL, Modifier.weight(1f), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = {
+                            val clip = context.getSystemService(android.content.ClipboardManager::class.java)
+                            clip.setPrimaryClip(android.content.ClipData.newPlainText("Webhook", RingWeather.URL))
+                        }) { Text("Copy") }
+                    }
+                    val w = app.weather
+                    Text(
+                        if (w == null) "No weather received from Breezy yet."
+                        else "Latest: ${w.tempC}°C ${w.condition}, " +
+                            DateUtils.getRelativeTimeSpanString(w.receivedMs).toString().lowercase(),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(onClick = { vm.showWeather() }, enabled = watch.phase == Phase.Connected) { Text("Send to watch now") }
+                }
+            }
         }
 
         SectionCard("App") {

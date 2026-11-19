@@ -80,6 +80,12 @@ class DebugCommandReceiver : BroadcastReceiver() {
                         )
                         log("notify $mode sent=${graph.watch.sendNotification(packet, mode)}")
                     }
+                    "weather" -> {
+                        // --es json '<gadgetbridge json>' saves it as if Breezy sent it; without, shows the latest.
+                        if (intent.getBooleanExtra("clear", false)) graph.settings.update { it.copy(weather = null) }
+                        intent.getStringExtra("json")?.let { graph.ringWeather.onWeather(it) }
+                            ?: log("weather shown=${graph.ringWeather.show()} ${graph.settings.state.value.weather}")
+                    }
                     "backup" -> {
                         // Runs a backup alarm as if the watch rang --ei ago seconds ago (default 60).
                         val ago = intent.getIntExtra("ago", 60) * 1000L

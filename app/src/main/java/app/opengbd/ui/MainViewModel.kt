@@ -137,6 +137,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun canShowFullScreenAlarm() = graph.backupAlarm.canShowFullScreen()
 
+    fun setRingWeather(on: Boolean) = viewModelScope.launch {
+        graph.settings.update { it.copy(ringWeather = on) }
+    }
+
+    fun showWeather(): Boolean = graph.ringWeather.show()
+
     fun setFindPhoneAction(action: FindPhoneAction) = viewModelScope.launch {
         graph.settings.update { it.copy(findPhoneAction = action) }
     }
