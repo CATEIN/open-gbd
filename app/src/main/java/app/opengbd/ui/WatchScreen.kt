@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.opengbd.data.AlertMode
 import app.opengbd.data.FindPhoneAction
 import app.opengbd.watch.Phase
 import app.opengbd.weather.RingWeather
@@ -170,6 +171,12 @@ fun WatchScreen(
                             clip.setPrimaryClip(android.content.ClipData.newPlainText("Webhook", RingWeather.URL))
                         }) { Text("Copy") }
                     }
+                    Text("Alert", style = MaterialTheme.typography.labelLarge)
+                    AlertSegments(
+                        listOf(AlertMode.Vibrate, AlertMode.Beep, AlertMode.BeepAndVibrate, AlertMode.Silent),
+                        app.ringWeatherAlert,
+                        onSelect = { vm.setRingWeatherAlert(it) },
+                    )
                     val w = app.weather
                     Text(
                         if (w == null) "No weather received from Breezy yet."

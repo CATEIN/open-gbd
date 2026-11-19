@@ -141,6 +141,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         graph.settings.update { it.copy(ringWeather = on) }
     }
 
+    fun setRingWeatherAlert(mode: AlertMode) = viewModelScope.launch {
+        graph.settings.update { it.copy(ringWeatherAlert = mode) }
+    }
+
     fun showWeather(): Boolean = graph.ringWeather.show()
 
     fun setFindPhoneAction(action: FindPhoneAction) = viewModelScope.launch {

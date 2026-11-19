@@ -141,6 +141,8 @@ data class AppState(
     val backupAlarms: Map<Int, Int> = emptyMap(),
     /** Listen for the Pebble ring's click webhook and show the weather. See [app.opengbd.weather.RingWeather]. */
     val ringWeather: Boolean = false,
+    /** How the ring's weather notification alerts. Never Default. */
+    val ringWeatherAlert: AlertMode = AlertMode.Vibrate,
     /** The latest weather from Breezy Weather's data sharing. */
     val weather: WeatherReport? = null,
 ) {

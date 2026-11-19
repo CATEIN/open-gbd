@@ -71,9 +71,10 @@ class RingWeather(
     fun show(): Boolean {
         val app = settings.state.value
         val (top, second, message) = describe(app.weather, System.currentTimeMillis())
+        val mode = app.ringWeatherAlert.takeIf { it != AlertMode.Default } ?: AlertMode.Vibrate
         val packet = Gbd200Protocol.encodeNotification(
             id = WEATHER_ID,
-            alert = true,
+            alert = mode.alerts,
             category = WatchCategory.Other,
             time = LocalDateTime.now(),
             sender = top,
@@ -81,7 +82,6 @@ class RingWeather(
             subtitle = "Weather",
             message = message,
         )
-        val mode = app.notifications.defaultAlert.takeIf { it.alerts } ?: AlertMode.Vibrate
         return watch.sendNotification(packet, mode).also { Timber.i("Weather sent to watch: $it") }
     }
 
