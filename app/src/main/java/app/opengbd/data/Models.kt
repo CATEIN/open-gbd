@@ -89,6 +89,8 @@ data class NotificationSettings(
     /** Remove a notification from the watch when it is dismissed on the phone. */
     val clearOnDismiss: Boolean = true,
     val quietHours: QuietHours = QuietHours(),
+    /** Popup shows the title and the start of the text, instead of the app name and the title. */
+    val namePreview: Boolean = true,
 )
 
 /** What pressing the watch's phone finder does. */

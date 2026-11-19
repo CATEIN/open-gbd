@@ -165,4 +165,34 @@ class Gbd200ProtocolTest {
         assertNull(Gbd200Protocol.parseHex("13 0"))
         assertNull(Gbd200Protocol.parseHex("zz"))
     }
+
+    @Test
+    fun fitLineKeepsWholeWords() {
+        assertEquals("Hey are you", Gbd200Protocol.fitLine("Hey are you coming to dinner tonight?"))
+        assertEquals("Short", Gbd200Protocol.fitLine("  Short  "))
+        assertEquals("exactly sixteen!", Gbd200Protocol.fitLine("exactly sixteen! and more"))
+        assertEquals("", Gbd200Protocol.fitLine("   "))
+    }
+
+    @Test
+    fun fitLineCutsALongFirstWord() =
+        assertEquals("abcdefghijklmnop", Gbd200Protocol.fitLine("abcdefghijklmnopqrstuvwxyz rest"))
+
+    @Test
+    fun namePreviewPutsTheNameOnTop() {
+        val f = Gbd200Protocol.notificationFields("Messages", "Alex", "", "Hey are you coming to dinner?", namePreview = true)
+        assertEquals(Gbd200Protocol.Fields("Alex", "Hey are you", "Messages", "Hey are you coming to dinner?"), f)
+    }
+
+    @Test
+    fun oldLayoutWhenOffOrMissingText() {
+        assertEquals(
+            Gbd200Protocol.Fields("Messages", "Alex", "", "Hi"),
+            Gbd200Protocol.notificationFields("Messages", "Alex", "", "Hi", namePreview = false),
+        )
+        assertEquals(
+            Gbd200Protocol.Fields("Clock", "", "", "Timer done"),
+            Gbd200Protocol.notificationFields("Clock", "", "", "Timer done", namePreview = true),
+        )
+    }
 }

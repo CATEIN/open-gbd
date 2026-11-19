@@ -52,10 +52,10 @@ class DebugCommandReceiver : BroadcastReceiver() {
                             alert = true,
                             category = WatchCategory.entries.firstOrNull { it.code == cat } ?: WatchCategory.Other,
                             time = LocalDateTime.now(),
-                            sender = "Open GBD",
+                            sender = intent.getStringExtra("sender") ?: "Open GBD",
                             title = title,
-                            subtitle = "",
-                            message = "Probe",
+                            subtitle = intent.getStringExtra("subtitle") ?: "",
+                            message = intent.getStringExtra("message") ?: "Probe",
                         ).let { encoded ->
                             // Patch the category byte directly, so values with no enum entry (12) still work.
                             val plain = Gbd200Protocol.xor(encoded)

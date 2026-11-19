@@ -65,6 +65,8 @@ fun NotificationsScreen(vm: MainViewModel, onOpenApp: (String) -> Unit) {
                 SwitchRow("Skip while phone screen is on", n.skipWhenScreenOn, { on -> vm.updateNotifications { it.copy(skipWhenScreenOn = on) } })
                 SwitchRow("Skip ongoing notifications", n.skipOngoing, { on -> vm.updateNotifications { it.copy(skipOngoing = on) } },
                     "Music players, downloads, navigation, background status notices…")
+                SwitchRow("Show name and message on popup", n.namePreview, { on -> vm.updateNotifications { it.copy(namePreview = on) } },
+                    "Who it's from on top and the start of the message below, instead of the app name and who it's from")
                 SwitchRow("Clear from watch when dismissed", n.clearOnDismiss, { on -> vm.updateNotifications { it.copy(clearOnDismiss = on) } })
             }
         }

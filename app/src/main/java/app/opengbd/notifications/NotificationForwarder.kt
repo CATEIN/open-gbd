@@ -68,15 +68,18 @@ class NotificationForwarder : NotificationListenerService() {
         var delivered = true
         if (decision.send) {
             val id = sbn.key.hashCode()
+            val fields = Gbd200Protocol.notificationFields(
+                incoming.appName, incoming.title, incoming.subText, incoming.text, state.notifications.namePreview,
+            )
             val packet = Gbd200Protocol.encodeNotification(
                 id = id,
                 alert = decision.alert,
                 category = decision.category,
                 time = LocalDateTime.now(),
-                sender = incoming.appName,
-                title = incoming.title,
-                subtitle = incoming.subText,
-                message = incoming.text,
+                sender = fields.sender,
+                title = fields.title,
+                subtitle = fields.subtitle,
+                message = fields.message,
             )
             delivered = graph.watch.sendNotification(packet, decision.mode)
             if (delivered) synchronized(sentIds) {

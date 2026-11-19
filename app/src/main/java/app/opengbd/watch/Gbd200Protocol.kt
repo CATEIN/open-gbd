@@ -66,6 +66,37 @@ object Gbd200Protocol {
         return xor(out)
     }
 
+    /** The text fields of a notification packet. */
+    data class Fields(val sender: String, val title: String, val subtitle: String, val message: String)
+
+    /**
+     * What to put in each field. The popup shows the sender, then the title, each on a 16-character
+     * line; a longer one shows only its first word. The full message shows when it's opened on the watch.
+     *
+     * With [namePreview], the title (usually a person's name) goes on top and as much of the text as
+     * fits goes below, instead of the app name and the title. The app name moves to the subtitle.
+     */
+    fun notificationFields(appName: String, title: String, subtitle: String, text: String, namePreview: Boolean): Fields =
+        if (namePreview && title.isNotBlank() && text.isNotBlank()) {
+            Fields(fitLine(title), fitLine(text), subtitle.ifBlank { appName }, text)
+        } else {
+            Fields(appName, title, subtitle, text)
+        }
+
+    /** POPUP_LINE characters or fewer, cut between words where possible. */
+    fun fitLine(text: String, width: Int = POPUP_LINE): String {
+        val words = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return ""
+        val first = words.first()
+        if (first.codePointCount(0, first.length) > width) return first.substring(0, first.offsetByCodePoints(0, width))
+        val line = StringBuilder(first)
+        for (word in words.drop(1)) {
+            if (line.codePointCount(0, line.length) + 1 + word.codePointCount(0, word.length) > width) break
+            line.append(' ').append(word)
+        }
+        return line.toString()
+    }
+
     fun xor(bytes: ByteArray): ByteArray = ByteArray(bytes.size) { (bytes[it].toInt() xor 0xFF).toByte() }
 
     private fun field(bytes: ByteArray): ByteArray =
@@ -83,6 +114,8 @@ object Gbd200Protocol {
 
     private val TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
     private const val MAX_PACKET = 250
+    /** Characters per line on the notification popup, measured on a GBD-200. */
+    const val POPUP_LINE = 16
     private const val MAX_SENDER = 32
     private const val MAX_TITLE = 32
     private const val MAX_SUBTITLE = 20

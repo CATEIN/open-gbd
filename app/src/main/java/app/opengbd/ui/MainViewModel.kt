@@ -164,15 +164,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Returns false if the watch isn't connected. */
     fun sendTest(mode: AlertMode, sender: String = "Open GBD", title: String = "Test notification",
                  text: String = "Test notification", category: WatchCategory = WatchCategory.Message): Boolean {
+        val fields = Gbd200Protocol.notificationFields(
+            sender, title, "", "$text (${mode.label.lowercase()})", appState.value.notifications.namePreview,
+        )
         val packet = Gbd200Protocol.encodeNotification(
             id = (System.currentTimeMillis() and 0x7fffffff).toInt(),
             alert = mode.alerts,
             category = category,
             time = LocalDateTime.now(),
-            sender = sender,
-            title = title,
-            subtitle = "",
-            message = "$text (${mode.label.lowercase()})",
+            sender = fields.sender,
+            title = fields.title,
+            subtitle = fields.subtitle,
+            message = fields.message,
         )
         return graph.watch.sendNotification(packet, mode)
     }
